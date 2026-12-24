@@ -5,7 +5,6 @@ import { ConfigError, looksLikeSecretKey, parseConfig } from "@/lib/config";
 const base = {
   DATABASE_URL: "postgresql://x",
   SESSION_SECRET: "s".repeat(32),
-  SHARED_LOGIN_USERNAME: "team",
   SHARED_LOGIN_PASSWORD_HASH: "scrypt:16384:8:1:a:b",
 };
 const env = (o: object) => o as unknown as NodeJS.ProcessEnv;

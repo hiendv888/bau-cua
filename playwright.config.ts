@@ -40,7 +40,6 @@ export default defineConfig({
       DATABASE_URL: databaseUrl,
       DIRECT_URL: databaseUrl,
       SESSION_SECRET: randomBytes(32).toString("hex"),
-      SHARED_LOGIN_USERNAME: E2E_LOGIN.username,
       SHARED_LOGIN_PASSWORD_HASH: passwordHash,
       NEXT_PUBLIC_SUPABASE_URL: "",
       SUPABASE_SERVICE_ROLE_KEY: "",

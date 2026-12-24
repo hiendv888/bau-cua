@@ -128,9 +128,10 @@ Ràng buộc ngoài Prisma (migration SQL):
   chặn (test dọn DB bằng TRUNCATE; production không có lệnh TRUNCATE nào trong code).
 - RLS bật trên mọi bảng, không policy + revoke quyền `anon`/`authenticated` (anon key nằm ở client để
   subscribe realtime, không được đọc bảng qua PostgREST).
-- `rate_limit_buckets (key PK, window_start, count)` cho đăng nhập và PIN.
+- `rate_limit_buckets (key PK, window_start, count)` cho đăng nhập.
 
-Không cột nào chứa dữ liệu nhạy cảm cao: nickname tự đặt, PIN dạng hash. Không xoá dữ liệu (A6).
+Không cột nào chứa dữ liệu nhạy cảm cao: tên tự đặt. Cột `pin_hash`, `pin_changed_at` còn trong schema nhưng không
+dùng từ khi bỏ PIN (INPUT 2026-12-24). Không xoá dữ liệu (A6).
 
 ## 3. State machine
 
@@ -243,7 +244,7 @@ type TableSnapshot = {
 ```
 
 Không có `pinHash`, cookie, request id hay bet id trong snapshot (R11, NFR-SEC-005). Phần riêng của
-người xem (`me`: playerId, đã join chưa, có PIN chưa) trả kèm ở `GET /api/sessions/current`, không broadcast.
+người xem (`me`: playerId, tên, avatar, đã join chưa) trả kèm ở `GET /api/sessions/current`, không broadcast.
 
 **Phát**: route ghi build snapshot sau commit, trả trong response cho người thao tác, rồi
 `after(() => publish(snapshot))` — chỉ khi lệnh thật sự đổi trạng thái (lệnh no-op không phát). Snapshot dựng
@@ -275,23 +276,20 @@ lastSeenAt ≤ 45 s`, tính ở client theo `serverTime` của snapshot. Presenc
 
 Cookie `bc_session` = `base64url(JSON{v:1, iat, exp, pid?})` + `.` + `base64url(HMAC-SHA256)`, Web Crypto
 (chạy được ở proxy và route). Hạn 30 ngày. `proxy.ts` chỉ chặn trang: không cookie hợp lệ → `/dang-nhap`;
-trang game mà chưa có `pid` → `/chon-nhan-vat`. Route API tự kiểm (`requireMember`, `requirePlayer`) —
+cookie không có `pid` → `/dang-nhap`. Route API tự kiểm (`requireMember`, `requirePlayer`) —
 defense in depth. Player trong cookie không còn tồn tại → 403 `PLAYER_REQUIRED`.
 
-Mật khẩu chung + PIN: `scrypt:16384:8:1:<salt>:<hash>` (keylen 32), so `timingSafeEqual`. Rate limit
-`rate_limit_buckets`: `login:<sha256(ip+secret)>` 10 lần sai/900 s; `pin:<playerId>` 5 lần sai/900 s.
+Mật khẩu chung: `scrypt:16384:8:1:<salt>:<hash>` (keylen 32), so `timingSafeEqual`. Rate limit
+`rate_limit_buckets`: `login:<sha256(ip+secret)>` 10 lần thử/900 s (giữ chỗ trước khi kiểm, xoá khi đúng).
 CSRF: mọi POST/PATCH/DELETE phải có `Origin` thuộc host hiện tại/`APP_URL`/Vercel URL, hoặc không có
 Origin mà `Sec-Fetch-Site` ≠ `cross-site`; ngược lại 403 `CSRF_REJECTED`.
 
 | Method | Path | Quyền | Body / query | Trả |
 |---|---|---|---|---|
-| POST | `/api/auth/login` | public | `{username, password}` | `{ok, hasPlayer}` + cookie |
+| POST | `/api/auth/login` | public | `{username (tên tự đặt), password (chung)}` | `{ok, player, created}` + cookie có `pid` |
 | POST | `/api/auth/logout` | public | — | `{ok}` + xoá cookie |
-| POST | `/api/auth/switch-player` | member | — | `{ok}` + cookie bỏ `pid` |
 | GET | `/api/me` | member | — | `{player \| null}` |
-| GET | `/api/players` | member | — | `{players[], suggestions[]}` |
-| POST | `/api/players` | member | `{nickname, avatar, pin?}` | `{player, created}` + cookie có `pid` |
-| PATCH | `/api/players/me` | player | `{avatar?, pin?, currentPin?, removePin?}` | `{player}` |
+| PATCH | `/api/players/me` | player | `{avatar}` | `{player}` |
 | GET | `/api/sessions/current` | player | — | `{snapshot \| null, me}` + heartbeat |
 | GET | `/api/sessions` | player | — | `{sessions[]}` (lịch sử) |
 | POST | `/api/sessions` | player | — | `{snapshot}` |
@@ -319,7 +317,7 @@ Lỗi: `{ error: { code, message } }`. Bảng mã:
 | `PLAYER_REQUIRED` · `NOT_HOST` · `NOT_JOINED` · `PIN_REQUIRED` · `PIN_INVALID` · `CSRF_REJECTED` | 403 | |
 | `SESSION_NOT_FOUND` · `ROUND_NOT_FOUND` · `PLAYER_NOT_FOUND` | 404 | |
 | `SESSION_EXISTS_TODAY` · `UNFINISHED_SESSION` · `SESSION_FINISHED` · `SESSION_NOT_ACTIVE` · `ROUND_IN_PROGRESS` · `ROUND_NOT_OPEN` · `INSUFFICIENT_BALANCE` · `ROUND_LIMIT_EXCEEDED` · `HOST_ONLINE` · `ALREADY_HOST` · `NICKNAME_TAKEN` | 409 | |
-| `INVALID_CHIP` · `INVALID_ANIMAL` · `INVALID_NICKNAME` · `INVALID_AVATAR` · `INVALID_PIN` · `TARGET_NOT_JOINED` · `INVALID_TARGET` | 422 | |
+| `INVALID_CHIP` · `INVALID_ANIMAL` · `INVALID_NICKNAME` · `INVALID_AVATAR` · `TARGET_NOT_JOINED` · `INVALID_TARGET` | 422 | |
 | `RATE_LIMITED` | 429 | kèm `retry-after` |
 | `INTERNAL_ERROR` / `SERVICE_UNAVAILABLE` | 500 / 503 | lỗi không lường / thiếu cấu hình |
 
@@ -327,8 +325,7 @@ Lỗi: `{ error: { code, message } }`. Bảng mã:
 
 | Route | Loại | Nội dung |
 |---|---|---|
-| `/dang-nhap` | client form | Logo, 2 ô, "Vào xới ngay", disclaimer |
-| `/chon-nhan-vat` | client | Lưới nhân vật có sẵn, form tạo mới, 24 avatar emoji, PIN tuỳ chọn, gợi ý tên |
+| `/dang-nhap` | client form | Logo, "Tên của bạn" + "Mật khẩu chung", "Vào xới ngay", disclaimer |
 | `/` | client (snapshot) | Lobby: thẻ xới, nút ngữ cảnh, người online, link tổng kết/lịch sử |
 | `/xoi` | client (snapshot) | Bàn chơi |
 | `/tong-ket/[id]` | client | Podium, bảng chỉ số, danh hiệu, tổng xu, nhà cái, lịch sử host |
@@ -364,7 +361,7 @@ kết nối ("Đang kết nối lại…") dựa trên lỗi poll liên tiếp.
   `api.unhandled_error` chỉ với tên lỗi (không message gốc — có thể chứa giá trị).
 - Log JSON một dòng qua `lib/log` với allowlist field (`event`, `result`, `requestId`, `sessionId`,
   `roundId`, `playerId`, `code`, `durationMs`, `count`, `route`, `method`, `errorName`). Không có field cho
-  password/PIN/cookie (R10). Sự kiện audit R12: `session.created|started|ended`, `host.transferred|claimed`,
+  password/cookie (R10). Sự kiện audit R12: `session.created|started|ended`, `host.transferred|claimed`,
   `round.started|locked|rolled|cancelled`, `auth.login` (result ok/denied/limited).
 - Cấu hình `lib/config.ts` (Zod, server-only): thiếu biến bắt buộc → `ConfigError` → 503, không lộ tên giá trị.
 - Deploy: Vercel, `vercel-build` = `prisma migrate deploy && next build`; region function đặt cùng region

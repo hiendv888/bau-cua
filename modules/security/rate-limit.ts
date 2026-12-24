@@ -1,4 +1,4 @@
-// Implements: FR-AUTH-004, FR-PLAY-002, NFR-SEC-002 — rate limit cửa sổ cố định trên PostgreSQL (serverless không
+// Implements: FR-AUTH-004, NFR-SEC-002 — rate limit cửa sổ cố định trên PostgreSQL (serverless không
 // có bộ nhớ chung). Mỗi lượt thử được GIỮ CHỖ nguyên tử (một câu upsert … RETURNING) TRƯỚC khi kiểm mật khẩu/PIN,
 // nên request song song không lách được ngưỡng (review 2026-12-24 #2). Thành công thì xoá bucket.
 import { createHash } from "node:crypto";
@@ -6,7 +6,6 @@ import type { Db } from "@/lib/db";
 
 export type RateLimitRule = { limit: number; windowSec: number };
 export const LOGIN_RULE: RateLimitRule = { limit: 10, windowSec: 900 };
-export const PIN_RULE: RateLimitRule = { limit: 5, windowSec: 900 };
 
 /** Khoá không chứa IP thô: sha256(ip + secret). */
 export function hashedKey(prefix: string, value: string, secret: string): string {

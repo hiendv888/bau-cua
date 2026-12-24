@@ -1,139 +1,47 @@
-// Implements: FR-PLAY-001, FR-PLAY-002, FR-PLAY-003, FR-PLAY-004, FR-PLAY-005 — nhân vật toàn cục, giữ qua các ngày.
+// Implements: FR-PLAY-001, FR-PLAY-002, FR-PLAY-003 — người chơi định danh bằng tên đăng nhập (INPUT 2026-12-24): mỗi
+// người tự đặt tên khi đăng nhập; tên đã có = đăng nhập lại đúng nhân vật đó (giữ số dư, lịch sử qua các ngày).
 import "server-only";
 import type { Db } from "@/lib/db";
 import { isUniqueViolation } from "@/lib/db-errors";
 import { AppError } from "@/lib/http/errors";
-import { hashSecret, verifySecret } from "@/modules/auth/password";
 import { cryptoRandom, type RandomSource } from "@/modules/game/random";
-import { PIN_RULE, clearAttempts, consumeAttempt } from "@/modules/security/rate-limit";
-import { isAvatar } from "./avatars";
-import { NICKNAME_SUGGESTIONS, cleanNickname, isValidNickname, nicknameKey } from "./nickname";
+import { AVATARS, isAvatar } from "./avatars";
+import { cleanNickname, isValidNickname, nicknameKey } from "./nickname";
 
-export type PublicPlayer = {
-  id: string;
-  nickname: string;
-  avatar: string;
-  hasPin: boolean;
-  lastSeenAt: string | null;
-};
+export type PublicPlayer = { id: string; nickname: string; avatar: string };
 
-const PIN_FORMAT = /^\d{4}$/;
+const PLAYER_SELECT = { id: true, nickname: true, avatar: true } as const;
 
-type PlayerRow = { id: string; nickname: string; avatar: string; pinHash: string | null; lastSeenAt: Date | null };
-
-function toPublic(p: PlayerRow): PublicPlayer {
-  return {
-    id: p.id,
-    nickname: p.nickname,
-    avatar: p.avatar,
-    hasPin: p.pinHash !== null,
-    lastSeenAt: p.lastSeenAt ? p.lastSeenAt.toISOString() : null,
-  };
-}
-
-const PLAYER_SELECT = { id: true, nickname: true, avatar: true, pinHash: true, lastSeenAt: true } as const;
-
-/** Mốc PIN tính theo giây (cookie `iat` là giây) — cookie phát trước mốc này hết hiệu lực. */
-function pinEpoch(now = new Date()): Date {
-  return new Date(Math.floor(now.getTime() / 1000) * 1000);
-}
-
-/** Kiểm PIN có rate limit theo nhân vật (5 lần sai/15 phút). */
-async function checkPin(db: Db, player: PlayerRow, pin: string | undefined): Promise<void> {
-  if (!player.pinHash) return;
-  if (!pin) throw new AppError("PIN_REQUIRED");
-  const key = `pin:${player.id}`;
-  const attempt = await consumeAttempt(db, key, PIN_RULE);
-  if (!attempt.allowed) throw new AppError("RATE_LIMITED", { retryAfterSec: attempt.retryAfterSec });
-  if (!(await verifySecret(pin, player.pinHash))) throw new AppError("PIN_INVALID");
-  await clearAttempts(db, key);
-}
-
-export async function listPlayers(db: Db): Promise<PublicPlayer[]> {
-  const rows = await db.player.findMany({
-    select: PLAYER_SELECT,
-    orderBy: [{ lastSeenAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
-    take: 200,
-  });
-  return rows.map(toPublic);
-}
-
-/** Tối đa `count` gợi ý chưa có người dùng, thứ tự ngẫu nhiên. */
-export async function suggestNicknames(db: Db, count = 6, rng: RandomSource = cryptoRandom): Promise<string[]> {
-  const taken = new Set(
-    (await db.player.findMany({ select: { nicknameKey: true } })).map((p) => p.nicknameKey),
-  );
-  const free = NICKNAME_SUGGESTIONS.filter((n) => !taken.has(nicknameKey(n)));
-  for (let i = free.length - 1; i > 0; i--) {
-    const j = rng.int(i + 1);
-    [free[i], free[j]] = [free[j], free[i]];
-  }
-  return free.slice(0, count);
-}
-
-/** `create`: form tạo mới — nickname đã có thì báo trùng, không nhận lại ngầm (review #5). `claim`: chọn nhân vật có sẵn. */
-export type CreateOrClaimInput = { nickname: string; avatar: string; pin?: string; mode?: "create" | "claim" };
-
-/** Tạo nhân vật mới, hoặc nhận lại nhân vật cùng nickname (cần PIN nếu có) — A7. */
-export async function createOrClaimPlayer(
+/**
+ * Đăng nhập bằng tên: tên chưa có → tạo người chơi mới (avatar ngẫu nhiên); tên đã có (không phân biệt hoa thường,
+ * khoảng trắng thừa) → trả người chơi đó. Caller đã kiểm mật khẩu chung.
+ */
+export async function loginByName(
   db: Db,
-  input: CreateOrClaimInput,
+  rawName: string,
+  rng: RandomSource = cryptoRandom,
 ): Promise<{ player: PublicPlayer; created: boolean }> {
-  if (!isValidNickname(input.nickname)) throw new AppError("INVALID_NICKNAME");
-  if (input.pin !== undefined && !PIN_FORMAT.test(input.pin)) throw new AppError("INVALID_PIN");
-  const key = nicknameKey(input.nickname);
-
-  const claim = async (): Promise<{ player: PublicPlayer; created: boolean } | null> => {
-    const existing = await db.player.findUnique({ where: { nicknameKey: key }, select: PLAYER_SELECT });
-    if (!existing) return null;
-    if (input.mode === "create") throw new AppError("NICKNAME_TAKEN");
-    await checkPin(db, existing, input.pin);
-    return { player: toPublic(existing), created: false };
-  };
-
-  const claimed = await claim();
-  if (claimed) return claimed;
-
-  if (!isAvatar(input.avatar)) throw new AppError("INVALID_AVATAR");
+  if (!isValidNickname(rawName)) throw new AppError("INVALID_NICKNAME");
+  const key = nicknameKey(rawName);
+  const existing = await db.player.findUnique({ where: { nicknameKey: key }, select: PLAYER_SELECT });
+  if (existing) return { player: existing, created: false };
   try {
-    const created = await db.player.create({
-      data: {
-        nickname: cleanNickname(input.nickname),
-        nicknameKey: key,
-        avatar: input.avatar,
-        pinHash: input.pin ? await hashSecret(input.pin) : null,
-      },
+    const player = await db.player.create({
+      data: { nickname: cleanNickname(rawName), nicknameKey: key, avatar: AVATARS[rng.int(AVATARS.length)] },
       select: PLAYER_SELECT,
     });
-    return { player: toPublic(created), created: true };
+    return { player, created: true };
   } catch (err) {
-    // Hai máy tạo cùng nickname đồng thời: máy thua đi nhánh nhận lại.
+    // Hai máy cùng đăng nhập một tên mới cùng lúc: máy thua nhận bản ghi vừa tạo.
     if (isUniqueViolation(err)) {
-      const again = await claim();
-      if (again) return again;
+      const again = await db.player.findUnique({ where: { nicknameKey: key }, select: PLAYER_SELECT });
+      if (again) return { player: again, created: false };
     }
     throw err;
   }
 }
 
-export type UpdateMeInput = { avatar?: string; pin?: string; currentPin?: string; removePin?: boolean };
-
-export async function updatePlayer(db: Db, playerId: string, input: UpdateMeInput): Promise<PublicPlayer> {
-  const player = await db.player.findUnique({ where: { id: playerId }, select: PLAYER_SELECT });
-  if (!player) throw new AppError("PLAYER_NOT_FOUND");
-  const data: { avatar?: string; pinHash?: string | null; pinChangedAt?: Date } = {};
-  if (input.avatar !== undefined) {
-    if (!isAvatar(input.avatar)) throw new AppError("INVALID_AVATAR");
-    data.avatar = input.avatar;
-  }
-  if (input.pin !== undefined || input.removePin) {
-    if (input.pin !== undefined && !PIN_FORMAT.test(input.pin)) throw new AppError("INVALID_PIN");
-    // Đổi hoặc xoá PIN đã có phải nhập PIN hiện tại.
-    await checkPin(db, player, input.currentPin);
-    data.pinHash = input.removePin ? null : await hashSecret(input.pin as string);
-    data.pinChangedAt = pinEpoch();
-  }
-  if (Object.keys(data).length === 0) return toPublic(player);
-  const updated = await db.player.update({ where: { id: playerId }, data, select: PLAYER_SELECT });
-  return toPublic(updated);
+export async function updateAvatar(db: Db, playerId: string, avatar: string): Promise<PublicPlayer> {
+  if (!isAvatar(avatar)) throw new AppError("INVALID_AVATAR");
+  return db.player.update({ where: { id: playerId }, data: { avatar }, select: PLAYER_SELECT });
 }

@@ -25,8 +25,8 @@ số dư), gọn (một mật khẩu chung, không email).
 
 | IN (MVP 1.0 — DOC §15 "Bắt buộc") | OUT (kèm lý do) |
 |---|---|
-| Đăng nhập chung một username/password cho cả team | Tài khoản cá nhân, email, OAuth — DOC §6: cả team dùng chung |
-| Chọn nickname + avatar; PIN tuỳ chọn giữ nickname | Xác thực danh tính cá nhân — đăng nhập chung không nhằm việc đó |
+| Đăng nhập bằng tên tự đặt + mật khẩu chung của team | Tài khoản cá nhân có mật khẩu riêng, email, OAuth — chỉ kiểm mật khẩu chung (INPUT 2026-12-24) |
+| Tên đăng nhập = nhân vật, avatar ngẫu nhiên đổi được | Xác thực danh tính cá nhân, PIN — chủ dự án chọn chỉ kiểm mật khẩu |
 | Xới theo ngày: tạo, start, join giữa chừng, end, chuyển host | Nhiều xới song song trong một ngày — DOC §4.2 "mỗi ngày một xới chính thức" |
 | 100 xu khởi tạo mỗi người mỗi xới | Nạp/rút/quy đổi xu — R9, xu ảo |
 | Bàn chơi: 6 con vật, 3 xúc xắc, vòng người chơi, hiệu ứng | Hiệu ứng 3D nặng — DOC §2.3 khuyến nghị CSS, DOC §15 để v1.1 |
@@ -121,7 +121,7 @@ flowchart LR
 | A4 | Chỉ host được kết thúc xới. | DOC §14 lựa chọn "Chỉ Host". | FR-SESS-007 |
 | A5 | Xới ngày mới do người chơi chủ động tạo (người tạo thành host), không tự tạo theo giờ. Xới hôm trước chưa kết thúc vẫn chơi tiếp qua nửa đêm; phải kết thúc nó trước khi tạo xới mới. | DOC §10.1 luồng "Host login → check → create"; tự tạo theo giờ cần cron, không đáng ở MVP. | FR-SESS-001, FR-SESS-002 |
 | A6 | Lưu toàn bộ lịch sử, không tự xoá. | DOC §14 lựa chọn đầu; dữ liệu nhỏ. | FR-STAT-005 |
-| A7 | Nickname duy nhất toàn hệ thống (không phân biệt hoa thường). Chọn nickname đã có = nhận lại nhân vật đó; nếu nhân vật có PIN 4 số thì phải nhập đúng PIN. | DOC §6.2 "một nickname chỉ một người" + đề xuất PIN tuỳ chọn; cho phép chơi trên nhiều thiết bị. | FR-PLAY-001..004 |
+| A7 | Tên đăng nhập do mỗi người tự đặt và là định danh người chơi (duy nhất, không phân biệt hoa thường); server chỉ kiểm mật khẩu chung; không PIN. | INPUT 2026-12-24 (thay đề xuất PIN của DOC §6.2). | FR-AUTH-001, FR-PLAY-001..003 |
 | A8 | Host cũng là người chơi, được đặt cược như mọi người. | DOC không cấm; xúc xắc do server sinh nên host không có lợi thế. | FR-BET-001 |
 | A9 | Lắc và trả thưởng là **một** thao tác nguyên tử của host (`LOCKED → SETTLED`). `ROLLING`/`RESULT` ở DOC §10.2 là pha trình diễn trên client, không phải trạng thái lưu DB. | Tránh lượt kẹt ở `RESULT` khi server lỗi giữa hai bước; DOC §7.3 "lưu kết quả trước settlement" vẫn giữ trong cùng transaction. Xem mâu thuẫn #2. | FR-ROUND-004, FR-LEDG-003 |
 | A10 | Host offline quá **5 phút** thì player khác trong xới được bấm "nhận quyền host" ở mọi trạng thái xới chưa kết thúc. | DOC §10.4 đề xuất 5 phút (ghi cho `BETTING`); mở rộng cho `LOCKED` để lượt không kẹt. | FR-SESS-009 |

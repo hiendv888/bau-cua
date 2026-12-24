@@ -9,8 +9,8 @@ export const GET = withApi(async ({ req }) => {
   const p = m.playerId
     ? await getDb().player.findUnique({
         where: { id: m.playerId },
-        select: { id: true, nickname: true, avatar: true, pinHash: true },
+        select: { id: true, nickname: true, avatar: true },
       })
     : null;
-  return jsonOk({ player: p ? { id: p.id, nickname: p.nickname, avatar: p.avatar, hasPin: p.pinHash !== null } : null });
+  return jsonOk({ player: p });
 });

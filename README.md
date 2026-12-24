@@ -1,7 +1,7 @@
 # bau-cua
 
 Bầu Cua Tôm Cá cho team — web game nhiều người chơi, **xu ảo, chơi cho vui** (không nạp/rút, không quy đổi
-tiền thật). Cả team đăng nhập bằng một tài khoản chung, mỗi người chọn nickname + avatar, host mở xới trong
+tiền thật). Mỗi người tự đặt tên khi đăng nhập (tên là tài khoản) + mật khẩu chung của team, host mở xới trong
 ngày, mỗi người có 100 xu, cược 1/2/5/10 xu vào 6 con vật, server lắc 3 xúc xắc và trả thưởng, cuối ngày
 có tổng kết + danh hiệu.
 

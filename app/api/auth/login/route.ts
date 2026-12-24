@@ -1,5 +1,5 @@
-// Implements: FR-AUTH-001, FR-AUTH-004, R10, R12 — đăng nhập bằng credential chung; rate limit theo IP (đã băm).
-import { createHash, timingSafeEqual } from "node:crypto";
+// Implements: FR-AUTH-001, FR-AUTH-004, FR-AUTH-005, FR-PLAY-001, FR-PLAY-002, R10, R12 — đăng nhập: mỗi người tự
+// đặt tên (= định danh người chơi), server chỉ kiểm mật khẩu chung (INPUT 2026-12-24). Rate limit theo IP (đã băm).
 import { z } from "zod";
 import { getConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
@@ -7,17 +7,12 @@ import { AppError } from "@/lib/http/errors";
 import { parseJson, withApi } from "@/lib/http/handler";
 import { jsonOk } from "@/lib/http/response";
 import { log } from "@/lib/log";
-import { readMember, sessionCookieHeader } from "@/modules/auth/actor";
+import { sessionCookieHeader } from "@/modules/auth/actor";
 import { verifySecret } from "@/modules/auth/password";
+import { loginByName } from "@/modules/player/service";
 import { LOGIN_RULE, clearAttempts, consumeAttempt, hashedKey } from "@/modules/security/rate-limit";
 
-const bodySchema = z.object({ username: z.string().max(100), password: z.string().max(200) });
-
-function sameText(a: string, b: string): boolean {
-  const da = createHash("sha256").update(a.trim().toLowerCase()).digest();
-  const db = createHash("sha256").update(b.trim().toLowerCase()).digest();
-  return timingSafeEqual(da, db);
-}
+const bodySchema = z.object({ username: z.string().max(60), password: z.string().max(200) });
 
 export const POST = withApi(async ({ req, ip }) => {
   const body = await parseJson(req, bodySchema);
@@ -30,15 +25,12 @@ export const POST = withApi(async ({ req, ip }) => {
     log.warn("auth.login", { result: "limited" });
     throw new AppError("RATE_LIMITED", { retryAfterSec: attempt.retryAfterSec });
   }
-  const userOk = sameText(body.username, cfg.sharedLogin.username);
-  const passOk = await verifySecret(body.password, cfg.sharedLogin.passwordHash);
-  if (!userOk || !passOk) {
+  if (!(await verifySecret(body.password, cfg.sharedPasswordHash))) {
     log.warn("auth.login", { result: "denied" });
     throw new AppError("INVALID_CREDENTIALS");
   }
   await clearAttempts(db, key);
-  // Đăng nhập lại trên máy đã chọn nhân vật thì giữ nhân vật.
-  const pid = (await readMember(req))?.playerId ?? undefined;
-  log.info("auth.login", { result: "ok" });
-  return jsonOk({ ok: true, hasPlayer: Boolean(pid) }, { headers: { "set-cookie": await sessionCookieHeader(pid) } });
+  const { player, created } = await loginByName(db, body.username);
+  log.info("auth.login", { result: created ? "created" : "ok", playerId: player.id });
+  return jsonOk({ ok: true, player, created }, { headers: { "set-cookie": await sessionCookieHeader(player.id) } });
 });

@@ -35,7 +35,6 @@ const envSchema = z.object({
   POSTGRES_PRISMA_URL: optionalString,
   DATABASE_CA_CERT: optionalString,
   SESSION_SECRET: z.string().min(32),
-  SHARED_LOGIN_USERNAME: z.string().trim().min(1),
   SHARED_LOGIN_PASSWORD_HASH: z.string().startsWith("scrypt:"),
   STARTING_BALANCE: positiveInt(100),
   MAX_BET_PER_ROUND: positiveInt(30),
@@ -49,7 +48,8 @@ export type AppConfig = {
   databaseUrl: string;
   databaseCaCert: string | undefined;
   sessionSecret: string;
-  sharedLogin: { username: string; passwordHash: string };
+  /** Hash mật khẩu chung — tên đăng nhập do mỗi người tự đặt (INPUT 2026-12-24). */
+  sharedPasswordHash: string;
   game: { startingBalance: number; maxBetPerRound: number; hostClaimAfterSeconds: number };
   realtime: { supabaseUrl: string; serviceKey: string } | null;
   secureCookies: boolean;
@@ -84,7 +84,7 @@ export function parseConfig(env: NodeJS.ProcessEnv): AppConfig {
     databaseUrl,
     databaseCaCert: e.DATABASE_CA_CERT,
     sessionSecret: e.SESSION_SECRET,
-    sharedLogin: { username: e.SHARED_LOGIN_USERNAME, passwordHash: e.SHARED_LOGIN_PASSWORD_HASH },
+    sharedPasswordHash: e.SHARED_LOGIN_PASSWORD_HASH,
     game: {
       startingBalance: e.STARTING_BALANCE,
       maxBetPerRound: e.MAX_BET_PER_ROUND,

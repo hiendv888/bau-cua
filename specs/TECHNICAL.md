@@ -21,7 +21,6 @@
 ```
 app/
   (auth)/dang-nhap/            trang đăng nhập chung
-  chon-nhan-vat/               chọn/tạo nhân vật
   page.tsx                     lobby
   xoi/                         bàn chơi
   tong-ket/[id]/  lich-su/     tổng kết, lịch sử
@@ -108,7 +107,6 @@ DESIGN §2.
 | `DATABASE_URL` | Có | Postgres runtime (pooler ở production) |
 | `DIRECT_URL` | Production | Kết nối trực tiếp cho migration |
 | `SESSION_SECRET` | Có | ≥ 32 ký tự, ký cookie |
-| `SHARED_LOGIN_USERNAME` | Có | Tên đăng nhập chung |
 | `SHARED_LOGIN_PASSWORD_HASH` | Có | `scrypt:…` từ `npm run hash-password` |
 | `STARTING_BALANCE` | Không | Mặc định 100 |
 | `MAX_BET_PER_ROUND` | Không | Mặc định 30 |

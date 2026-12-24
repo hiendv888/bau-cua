@@ -14,27 +14,20 @@ export async function resetDb(): Promise<void> {
   await c.end();
 }
 
-export async function login(page: Page): Promise<void> {
+export async function login(page: Page, name: string, password = E2E_LOGIN.password): Promise<void> {
   await page.goto("/");
   await expect(page).toHaveURL(/\/dang-nhap$/);
-  await page.getByLabel("Tên đăng nhập chung").fill(E2E_LOGIN.username);
-  await page.getByLabel("Mật khẩu chung").fill(E2E_LOGIN.password);
+  await page.getByLabel("Tên của bạn").fill(name);
+  await page.getByLabel("Mật khẩu chung của team").fill(password);
   await page.getByRole("button", { name: "Vào xới ngay" }).click();
-  await expect(page).toHaveURL(/\/chon-nhan-vat$/);
 }
 
-export async function createPlayer(page: Page, nickname: string, avatar = "😎"): Promise<void> {
-  await page.getByLabel("Nickname").fill(nickname);
-  await page.getByRole("button", { name: `Chọn avatar ${avatar}` }).click();
-  await page.getByRole("button", { name: /Vào chơi với tên này/ }).click();
-  await expect(page).toHaveURL(/\/$/);
-}
-
-export async function newPlayer(browser: Browser, nickname: string, avatar?: string, opts = {}): Promise<{ ctx: BrowserContext; page: Page }> {
+export async function newPlayer(browser: Browser, nickname: string, _avatar?: string, opts = {}): Promise<{ ctx: BrowserContext; page: Page }> {
+  void _avatar;
   const ctx = await browser.newContext(opts);
   const page = await ctx.newPage();
-  await login(page);
-  await createPlayer(page, nickname, avatar);
+  await login(page, nickname);
+  await expect(page).toHaveURL(/\/$/);
   return { ctx, page };
 }
 

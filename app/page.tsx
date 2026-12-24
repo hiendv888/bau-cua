@@ -10,18 +10,21 @@ import { useTableSnapshot } from "@/components/game/use-table-snapshot";
 import { api, ApiError } from "@/components/lib/api";
 import { Button } from "@/components/ui/button";
 import { Disclaimer } from "@/components/ui/disclaimer";
+import { Modal } from "@/components/ui/modal";
+import { AVATARS } from "@/modules/player/avatars";
 import { useToast } from "@/components/ui/toast";
 import type { TableSnapshot } from "@/modules/realtime/snapshot";
 
 export default function LobbyPage() {
   const router = useRouter();
   const toast = useToast();
-  const { snapshot, me, online: onlineAll, loaded, authError, run } = useTableSnapshot();
+  const { snapshot, me, online: onlineAll, loaded, authError, run, refresh, setMe } = useTableSnapshot();
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   useEffect(() => {
     if (authError === "UNAUTHENTICATED") router.replace("/dang-nhap");
-    else if (authError === "PLAYER_REQUIRED") router.replace("/chon-nhan-vat");
+    else if (authError === "PLAYER_REQUIRED") router.replace("/dang-nhap");
   }, [authError, router]);
 
   async function act(fn: () => Promise<{ snapshot: TableSnapshot | null }>, goTable = false) {
@@ -36,9 +39,20 @@ export default function LobbyPage() {
     }
   }
 
-  async function switchPlayer() {
-    await api("POST", "/api/auth/switch-player").catch(() => {});
-    router.replace("/chon-nhan-vat");
+  async function logout() {
+    await api("POST", "/api/auth/logout").catch(() => {});
+    router.replace("/dang-nhap");
+  }
+
+  async function changeAvatar(avatar: string) {
+    try {
+      const r = await api<{ player: { avatar: string } }>("PATCH", "/api/players/me", { avatar });
+      setMe((m) => (m ? { ...m, avatar: r.player.avatar } : m));
+      setPicking(false);
+      void refresh();
+    } catch (e) {
+      toast(friendlyMessage(e instanceof ApiError ? e.code : "INTERNAL_ERROR"), "error");
+    }
   }
 
   const s = snapshot;
@@ -52,7 +66,7 @@ export default function LobbyPage() {
       <header className="flex items-center justify-between gap-3">
         <h1 className="font-display text-4xl text-gold sm:text-5xl">Bầu Cua Team</h1>
         {me && (
-          <button type="button" onClick={switchPlayer} className="flex items-center gap-2 rounded-full bg-black/30 px-3 py-2 text-sm" title="Đổi nhân vật">
+          <button type="button" onClick={() => setPicking(true)} className="flex items-center gap-2 rounded-full bg-black/30 px-3 py-2 text-sm" title="Đổi avatar">
             <span className="text-xl" aria-hidden>
               {me.avatar}
             </span>
@@ -175,11 +189,31 @@ export default function LobbyPage() {
         <Link href="/lich-su" className="underline">
           📜 Lịch sử các ngày
         </Link>
-        <button type="button" onClick={switchPlayer} className="underline">
-          Đổi nhân vật
+        <button type="button" onClick={() => setPicking(true)} className="underline">
+          Đổi avatar
+        </button>
+        <button type="button" onClick={logout} className="underline">
+          Đăng xuất
         </button>
       </nav>
       <Disclaimer className="mt-8" />
+
+      <Modal open={picking} onClose={() => setPicking(false)} title="Chọn avatar">
+        <div className="grid grid-cols-6 gap-2">
+          {AVATARS.map((a) => (
+            <button
+              key={a}
+              type="button"
+              aria-label={`Chọn avatar ${a}`}
+              aria-pressed={me?.avatar === a}
+              onClick={() => changeAvatar(a)}
+              className={`grid aspect-square place-items-center rounded-xl text-2xl ${me?.avatar === a ? "bg-gold ring-2 ring-gold-soft" : "bg-black/25 hover:bg-black/40"}`}
+            >
+              {a}
+            </button>
+          ))}
+        </div>
+      </Modal>
     </main>
   );
 }

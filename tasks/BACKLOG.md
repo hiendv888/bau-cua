@@ -66,3 +66,4 @@ Thứ tự build theo topological của cột `Depends`. Mọi task tạo endpoi
 | T-020 | DONE | E5 | P0 | Security headers, /api/health, scan-bundle | T-002 | FR-SEC-003, FR-SEC-006, FR-OPS-002 |
 | T-021 | DONE | E5 | P0 | e2e Playwright: luồng chính 2 người, reload, mobile, axe | T-017, T-019 | FR-OPS-001, FR-UI-008 |
 | T-022 | DONE | E5 | P0 | Deploy production: GitHub remote, Supabase, Vercel, env, smoke | T-021 | FR-OPS-003 |
+| T-023 | DONE | E2 | P0 | Đăng nhập bằng tên tự đặt + mật khẩu chung; tên là định danh (INPUT 2026-12-24) | T-005, T-006 | FR-AUTH-001, FR-AUTH-005, FR-PLAY-001, FR-PLAY-002, FR-PLAY-003, FR-UI-001, FR-UI-002 |

@@ -51,11 +51,12 @@ trừ. Bất kỳ hit nào = FAIL.
 ## 3. Ngoài phạm vi kỹ thuật
 
 - Kiểm chứng mật mã kết quả (commit-reveal) — người chơi tin server.
-- Chống một thành viên team cố tình nhận nhân vật không có PIN của người khác — PIN là cách phòng.
+- Không chống giả danh trong team: ai biết mật khẩu chung gõ đúng tên người khác là vào nhân vật đó (INPUT
+  2026-12-24 chọn chỉ kiểm mật khẩu).
 - Kênh realtime public: ai có anon key + id xới **nghe** được snapshot (A11) — dữ liệu chỉ là xu ảo. Gửi tin
   giả thì không tác dụng: client chỉ nhận snapshot có chữ ký server.
 - Rate limit đăng nhập theo IP: cả văn phòng chung một IP NAT, 10 lần sai trong 15 phút khoá đăng nhập của cả
-  team; PIN 5 lần sai khoá nhân vật 15 phút kể cả với chủ nhân vật (review bảo mật #6 — nợ chấp nhận).
+  team(review bảo mật #6 — nợ chấp nhận).
 - Hơn ~50 người chơi đồng thời một xới; nhiều team độc lập trên cùng một deploy.
 
 ## 4. Ngoại lệ đã duyệt

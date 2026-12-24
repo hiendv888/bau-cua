@@ -6,11 +6,12 @@
 
 ## 1. AUTH — Đăng nhập chung
 
-**FR-AUTH-001** — *Event-driven.* WHEN thành viên gửi username + password khớp credential chung cấu hình ở
-server, the system SHALL đặt session cookie đã ký (hạn 30 ngày) và chuyển sang bước chọn nhân vật.
-*Given* env có `SHARED_LOGIN_USERNAME=team` + hash của `xucxaclaixucxac`, *When* gửi đúng cặp đó, *Then*
-200 + cookie `bc_session`; gửi sai một trong hai → 401 `INVALID_CREDENTIALS` với cùng một thông báo.
-Priority: Must. Nguồn: DOC §6.1. Liên quan: R10, FR-SEC-001, FR-SEC-004.
+**FR-AUTH-001** — *Event-driven.* WHEN một người gửi **tên của mình** + mật khẩu chung đúng, the system SHALL đăng
+nhập người đó với tên làm định danh người chơi (FR-PLAY-001) và đặt session cookie đã ký (hạn 30 ngày) có
+`playerId`. Server **chỉ kiểm mật khẩu**; tên do mỗi người tự đặt.
+*Given* mật khẩu chung đúng, *When* gửi `{username: "Bố Già", password}`, *Then* 200 + cookie `bc_session`;
+mật khẩu sai → 401 `INVALID_CREDENTIALS`, không tạo người chơi.
+Priority: Must. Nguồn: INPUT 2026-12-24 (thay DOC §6.1 tên đăng nhập chung — mâu thuẫn #9). Liên quan: R10, FR-SEC-001, FR-SEC-004.
 
 **FR-AUTH-002** — *Unwanted.* IF request tới trang hay API không có cookie hợp lệ, the system SHALL chuyển
 trang về `/dang-nhap` (trang) hoặc trả 401 `UNAUTHENTICATED` (API). Ngoại lệ: `/dang-nhap`,
@@ -24,36 +25,30 @@ Priority: Must. Nguồn: DOC §9.1 `POST /api/auth/logout`.
 `RATE_LIMITED` cho mọi lần thử tiếp theo tới hết cửa sổ, kể cả khi mật khẩu đúng.
 Priority: Should. Nguồn: [ASSUMED] — mật khẩu chung dễ đoán (DOC §6.1 "dễ nhớ"). Liên quan: NFR-SEC-002.
 
-**FR-AUTH-005** — *Event-driven.* WHEN người dùng chọn xong nhân vật, the system SHALL ghi `playerId` vào
-session cookie; WHEN bấm "đổi nhân vật", the system SHALL bỏ `playerId` khỏi cookie nhưng giữ trạng thái
-đăng nhập chung. API cần player mà cookie chưa có `playerId` → 403 `PLAYER_REQUIRED`.
-Priority: Must. Nguồn: DOC §6.2 "lưu lựa chọn nickname trên trình duyệt". Liên quan: R7.
+**FR-AUTH-005** — *Ubiquitous.* The system SHALL luôn gắn `playerId` vào session cookie lúc đăng nhập; đổi người
+chơi = đăng xuất rồi đăng nhập bằng tên khác. API cần người chơi mà cookie không có `playerId` hoặc người chơi
+không còn → 403 `PLAYER_REQUIRED`. Priority: Must. Nguồn: INPUT 2026-12-24. Liên quan: R7.
 
 ## 2. PLAY — Người chơi
 
-**FR-PLAY-001** — *Event-driven.* WHEN thành viên tạo nhân vật với nickname mới (2–20 ký tự sau khi trim,
-chữ/số/khoảng trắng/`.-_'`) và một avatar trong danh sách có sẵn, the system SHALL tạo `players` và gắn
-vào cookie. Nickname trùng (không phân biệt hoa thường, khoảng trắng thừa) với nhân vật có sẵn → đi
-nhánh FR-PLAY-002. Nickname sai định dạng → 422 `INVALID_NICKNAME`; avatar ngoài danh sách → 422
-`INVALID_AVATAR`.
-Priority: Must. Nguồn: DOC §6.2, §8 bảng `players`. Liên quan: A7.
+**FR-PLAY-001** — *Event-driven.* WHEN đăng nhập bằng một tên chưa có (2–20 ký tự sau khi trim, chữ Latin/tiếng
+Việt, số, khoảng trắng, `.-_'`), the system SHALL tạo người chơi mới với tên đó và một avatar ngẫu nhiên trong
+danh sách có sẵn. Tên sai định dạng → 422 `INVALID_NICKNAME`. Hai máy đăng nhập cùng một tên mới đồng thời →
+đúng một người chơi. Priority: Must. Nguồn: INPUT 2026-12-24, DOC §6.2. Liên quan: A7.
 
-**FR-PLAY-002** — *State-driven.* WHILE nickname đã tồn tại, the system SHALL cho nhận lại nhân vật đó nếu
-nhân vật không có PIN, hoặc nếu PIN gửi kèm đúng; PIN sai → 403 `PIN_REQUIRED`/`PIN_INVALID`. Sai PIN
-≥ 5 lần/15 phút cho một nhân vật → 429 `RATE_LIMITED`.
-*Given* "Bố Già" có PIN 1234, *When* máy khác chọn "bố già" với PIN 0000, *Then* 403 và cookie không đổi.
-Priority: Must. Nguồn: DOC §6.2 "PIN cá nhân tùy chọn để tránh giả danh". Liên quan: A7, FR-SEC-004.
+**FR-PLAY-002** — *State-driven.* WHILE tên đã tồn tại (so không phân biệt hoa thường, gộp khoảng trắng, NFC), the
+system SHALL đăng nhập vào đúng người chơi đó (giữ số dư trong xới, lịch sử, thống kê). Không có PIN hay bí mật
+riêng: ai biết mật khẩu chung gõ đúng tên là vào được nhân vật đó — chấp nhận cho team nội bộ.
+Priority: Must. Nguồn: INPUT 2026-12-24 "chỉ kiểm tra password". Liên quan: A7, BOUNDARIES §3.
 
-**FR-PLAY-003** — *Event-driven.* WHEN player đổi avatar hoặc đặt/đổi/xoá PIN (4 chữ số) của chính mình,
-the system SHALL cập nhật `players`; PIN lưu dạng hash. Đổi/xoá PIN đã có yêu cầu PIN hiện tại.
-Priority: Should. Nguồn: DOC §6.2 "có thể đổi avatar".
+**FR-PLAY-003** — *Event-driven.* WHEN người chơi đổi avatar của chính mình (từ danh sách có sẵn), the system SHALL
+cập nhật `players.avatar`; avatar ngoài danh sách → 422 `INVALID_AVATAR`. Priority: Should. Nguồn: DOC §6.2.
 
-**FR-PLAY-004** — *Ubiquitous.* The system SHALL cung cấp danh sách nhân vật (nickname, avatar, có PIN
-hay không, lần cuối online) cho màn chọn nhân vật, sắp theo lần online gần nhất. Không trả PIN hash.
-Priority: Must. Nguồn: DOC §9.1 `GET /api/players`.
+**FR-PLAY-004** — Won't (INPUT 2026-12-24): màn chọn nhân vật có sẵn và danh sách người chơi bỏ — tên gõ ở màn
+đăng nhập là định danh.
 
-**FR-PLAY-005** — *Optional.* WHERE người dùng chưa nghĩ ra tên, the system SHALL gợi ý nickname vui
-(ví dụ DOC §6.2: Bố Già, Sếp Tổng, Thánh Nhọ…) chưa bị dùng. Priority: Could. Nguồn: DOC §6.2.
+**FR-PLAY-005** — *Optional.* WHERE ô tên đang trống, the system SHALL gợi ý vài tên vui (Bố Già, Sếp Tổng…) và điền
+sẵn tên đã dùng lần trước trên trình duyệt đó. Priority: Could. Nguồn: DOC §6.2.
 
 ## 3. SESS — Xới theo ngày và host
 
@@ -246,11 +241,12 @@ lý do, thời điểm). Priority: Should. Nguồn: REQ-12. Liên quan: R12.
 
 ## 9. UI — Giao diện
 
-**FR-UI-001** — Trang `/dang-nhap`: logo Bầu Cua, ô tên đăng nhập + mật khẩu chung, nút "Vào xới ngay",
-dòng "Xu ảo — chơi cho vui". Lỗi hiển thị tại form. Priority: Must. Nguồn: DOC §6.1, §13 màn 01.
+**FR-UI-001** — Trang `/dang-nhap`: logo Bầu Cua, ô "Tên của bạn" (gợi ý tên, nhớ tên lần trước) + ô "Mật khẩu
+chung của team", nút "Vào xới ngay", dòng "Xu ảo — chơi cho vui". Lỗi hiển thị tại form. Priority: Must.
+Nguồn: DOC §6.1, INPUT 2026-12-24.
 
-**FR-UI-002** — Trang `/chon-nhan-vat`: lưới nhân vật có sẵn (avatar + nickname + biểu tượng khoá nếu có
-PIN), form tạo mới (nickname + chọn avatar + PIN tuỳ chọn), gợi ý tên vui. Priority: Must. Nguồn: DOC §6.2.
+**FR-UI-002** — Lobby có nút đổi avatar (hộp chọn trong danh sách có sẵn) và nút đăng xuất. Trang
+`/chon-nhan-vat` bỏ (INPUT 2026-12-24). Priority: Must. Nguồn: DOC §6.2.
 
 **FR-UI-003** — Trang `/` (lobby): thẻ xới hiện tại (ngày, trạng thái, số người, số lượt, host), nút theo
 ngữ cảnh (Mở xới hôm nay / Bắt đầu / Vào bàn), danh sách người online, link tổng kết và lịch sử.
@@ -352,12 +348,13 @@ mật khẩu, PIN, cookie, header Authorization. Priority: Must. Liên quan: R10
 | 6 | DOC §8 `players.nickname UNIQUE` | DOC §8 ghi chú: unique theo session nếu muốn tái sử dụng | Unique toàn cục, không phân biệt hoa thường (A7) | Nhân vật giữ lịch sử qua các ngày |
 | 7 | DOC §4.2 trạng thái `ARCHIVED` | DOC §14 "lưu toàn bộ lịch sử" | Không dùng `ARCHIVED` ở MVP | `FINISHED` đã bất biến; không có thao tác lưu trữ riêng |
 | 8 | DOC §3.1 công thức `NetProfit = Bet × Match − Bet` và 2 dòng ví dụ (Bố Già 10 Cá ra 2 Cá → +10; Sếp Tổng 10 Bầu ra 3 Bầu → +20) | DOC §3.1 bảng "đặt 10 xu vào Cá" (1 Cá +10, 2 Cá +20, 3 Cá +30), câu "1 mặt trùng được hoàn tiền cược và thêm phần thưởng bằng tiền cược", dòng ví dụ Dev Ế (5 Cua ra 1 Cua → +5) | Net = `Bet × Match` (payout = `Bet × (Match + 1)`) — A15 | Khớp luật Bầu Cua truyền thống, bảng chính và câu giải thích; công thức DOC cho 1 mặt trùng net 0 (không thắng gì) là sai luật |
+| 9 | DOC §6.1: một tên đăng nhập + mật khẩu chung cho cả team, chọn nickname ở bước sau | INPUT 2026-12-24: "tên đăng nhập mỗi người tự nghĩ, chỉ kiểm tra password, dùng tên đăng nhập là id của user" | Tên đăng nhập riêng = định danh người chơi; chỉ kiểm mật khẩu chung; bỏ PIN và màn chọn nhân vật | INPUT mới hơn thắng |
 
 ## Depth Enforcement Pass
 
 | Bước | Kết quả |
 |---|---|
-| 1. Đếm FR theo module | AUTH 5 · PLAY 5 · SESS 9 · ROUND 6 · BET 7 · LEDG 6 · RT 5 · STAT 6 · UI 13 · SEC 6 · OPS 6 = 74 FR; 7 BR |
+| 1. Đếm FR theo module | AUTH 5 · PLAY 4 (+1 Won't) · SESS 9 · ROUND 6 · BET 7 · LEDG 6 · RT 5 · STAT 6 · UI 13 · SEC 6 · OPS 6 = 74 FR; 7 BR |
 | 2. Truy nguồn | 3 FR có nguồn `[ASSUMED]` (FR-AUTH-004, FR-LEDG-005, FR-RT-003); không FR nào bịa ngoài DOC/INPUT |
 | 3. Phủ ngược | REQ-01→FR-RT-004/UI-003 · REQ-04/07→FR-ROUND-006 · REQ-05→FR-STAT-001 · REQ-08/09→FR-UI-007 · REQ-10→FR-UI-008 · REQ-11→FR-RT-005 · REQ-12→FR-STAT-006 · REQ-13→FR-BET-004 · REQ-14→FR-SESS-008 · REQ-15→FR-ROUND-003 · REQ-16→FR-STAT-004 · REQ-17→FR-STAT-005. REQ-02 chat, REQ-03 emoji, REQ-06 xếp hạng toàn thời gian, Lucky Streak… → OVERVIEW §3 OUT |
 | 4. Failure path | Mã lỗi cho mọi nhánh từ chối của cược/lượt/xới; race cược song song (FR-BET-006), khoá ∥ cược (FR-BET-007), lắc trùng (FR-ROUND-004), tạo xới đồng thời (FR-SESS-002), host mất kết nối (FR-SESS-009), xới qua nửa đêm (FR-SESS-001) |

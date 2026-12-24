@@ -20,3 +20,13 @@ docs/Thiết kế game Bầu Cua.pdf
 
 1. các phần cần tôi quyết tự suggestion luôn
 2. deploy lên vercel
+
+## 2026-12-24 — đổi mật khẩu chung production
+
+> Mật khẩu được che theo R10 (repo public); giá trị thật chỉ nằm ở env `SHARED_LOGIN_PASSWORD_HASH` (dạng hash).
+
+đổi password cho tôi thành "[đã che — R10]"
+
+## 2026-12-24 — tên đăng nhập do mỗi người tự đặt, chỉ kiểm mật khẩu, tên là định danh người chơi
+
+tên đăng nhập mỗi người tự nghĩ, chỉ kiểm tra password, và dùng tên đăng nhập là id của user luôn

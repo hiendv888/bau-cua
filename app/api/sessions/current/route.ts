@@ -25,7 +25,6 @@ export const GET = withApi(async ({ req }) => {
       playerId: actor.playerId,
       nickname: actor.nickname,
       avatar: actor.avatar,
-      hasPin: actor.hasPin,
       joined: snapshot ? snapshot.players.some((p) => p.playerId === actor.playerId) : false,
     },
     online,

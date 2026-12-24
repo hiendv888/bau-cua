@@ -5,7 +5,7 @@ import type { TableSnapshot } from "@/modules/realtime/snapshot";
 import type { PublicJwk } from "@/modules/realtime/signing";
 import type { RoundView } from "@/modules/round/view";
 
-export type Me = { playerId: string; nickname: string; avatar: string; hasPin: boolean; joined: boolean };
+export type Me = { playerId: string; nickname: string; avatar: string; joined: boolean };
 export type CurrentResponse = {
   snapshot: TableSnapshot | null;
   me: Me;

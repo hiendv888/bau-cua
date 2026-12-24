@@ -2,7 +2,7 @@
 // trên trình duyệt thật: hai người chơi, một lượt đầy đủ, reload giữ số dư, mobile không cuộn ngang, axe.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { myDisplayedBalance, newPlayer, noHorizontalScroll, resetDb, serverBalance } from "./helpers";
+import { login, myDisplayedBalance, newPlayer, noHorizontalScroll, resetDb, serverBalance } from "./helpers";
 
 test.beforeEach(async () => {
   await resetDb();
@@ -17,10 +17,10 @@ async function axe(page: Page) {
 test("chưa đăng nhập → về trang đăng nhập; sai mật khẩu báo lỗi", async ({ page }) => {
   await page.goto("/xoi");
   await expect(page).toHaveURL(/\/dang-nhap$/);
-  await page.getByLabel("Tên đăng nhập chung").fill("team");
-  await page.getByLabel("Mật khẩu chung").fill("sai-mat-khau");
+  await page.getByLabel("Tên của bạn").fill("Bố Già");
+  await page.getByLabel("Mật khẩu chung của team").fill("sai-mat-khau");
   await page.getByRole("button", { name: "Vào xới ngay" }).click();
-  await expect(page.getByText("Sai tên đăng nhập hoặc mật khẩu chung.")).toBeVisible();
+  await expect(page.getByText("Sai mật khẩu chung của team.")).toBeVisible();
   await axe(page);
 });
 
@@ -83,21 +83,19 @@ test("hai người chơi một lượt: cược → khoá → lắc → cả hai
   await guest.ctx.close();
 });
 
-test("chọn nhân vật có PIN cần đúng PIN; lobby không cuộn ngang", async ({ browser }, info) => {
-  const a = await newPlayer(browser, "Cá Mập", "🦈", info.project.use);
+test("tên là tài khoản: đăng xuất rồi gõ lại đúng tên → về đúng người chơi; đổi avatar; lobby không cuộn ngang", async ({ browser }, info) => {
+  const a = await newPlayer(browser, "Cá Mập", undefined, info.project.use);
   await noHorizontalScroll(a.page);
   await axe(a.page);
-  await a.page.request.patch("/api/players/me", { data: { pin: "2468" }, headers: { origin: new URL(a.page.url()).origin } });
-  await a.page.getByRole("button", { name: "Đổi nhân vật" }).first().click();
-  await expect(a.page).toHaveURL(/\/chon-nhan-vat$/);
-  await axe(a.page);
-  await a.page.getByRole("button", { name: /Cá Mập/ }).click();
-  const pinBox = a.page.getByRole("dialog").getByRole("textbox", { name: "Mã PIN", exact: true });
-  await pinBox.fill("1111");
-  await a.page.getByRole("dialog").getByRole("button", { name: "Vào" }).click();
-  await expect(a.page.getByRole("dialog")).toContainText("Sai mã PIN");
-  await pinBox.fill("2468");
-  await a.page.getByRole("dialog").getByRole("button", { name: "Vào" }).click();
+  await a.page.getByRole("button", { name: "Đổi avatar" }).last().click();
+  await a.page.getByRole("button", { name: "Chọn avatar 🦈" }).click();
+  await expect(a.page.getByTitle("Đổi avatar")).toContainText("🦈");
+  await a.page.getByRole("button", { name: "Đăng xuất" }).click();
+  await expect(a.page).toHaveURL(/\/dang-nhap$/);
+  // Tên lần trước được điền sẵn.
+  await expect(a.page.getByLabel("Tên của bạn")).toHaveValue("Cá Mập");
+  await login(a.page, "cá mập");
   await expect(a.page).toHaveURL(/\/$/);
+  await expect(a.page.getByTitle("Đổi avatar")).toContainText("🦈");
   await a.ctx.close();
 });

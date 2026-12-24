@@ -38,7 +38,6 @@ jobs:
       - name: Secret tạm cho job (build cần config hợp lệ)
         run: |
           echo "SESSION_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          echo "SHARED_LOGIN_USERNAME=team" >> "$GITHUB_ENV"
       - run: npm ci
       - run: echo "SHARED_LOGIN_PASSWORD_HASH=$(npm run -s hash-password -- "$(openssl rand -hex 12)")" >> "$GITHUB_ENV"
       - run: npx prisma validate

@@ -59,7 +59,7 @@ function Table() {
 
   useEffect(() => {
     if (authError === "UNAUTHENTICATED") router.replace("/dang-nhap");
-    else if (authError === "PLAYER_REQUIRED") router.replace("/chon-nhan-vat");
+    else if (authError === "PLAYER_REQUIRED") router.replace("/dang-nhap");
   }, [authError, router]);
 
   // Chip bay cho cược của người khác (cược của mình bay ngay lúc bấm).
