@@ -1,0 +1,216 @@
+// Implements: FR-OPS-003, FR-LEDG-001, FR-LEDG-002, FR-LEDG-004 — schema theo specs/DESIGN.md §2.
+// CHECK constraint, partial unique index, trigger ledger và Row Level Security nằm trong SQL migration
+// (Prisma không biểu diễn được).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SessionStatus {
+  WAITING
+  ACTIVE
+  FINISHED
+}
+
+enum RoundStatus {
+  BETTING
+  LOCKED
+  SETTLED
+  CANCELLED
+}
+
+enum BetStatus {
+  PLACED
+  CANCELLED
+  WON
+  LOST
+  REFUNDED
+}
+
+enum Animal {
+  nai
+  bau
+  ga
+  ca
+  cua
+  tom
+}
+
+enum LedgerType {
+  INITIAL
+  BET
+  BET_CANCEL
+  PAYOUT
+  REFUND
+}
+
+enum HostTransferReason {
+  CREATE
+  TRANSFER
+  CLAIM
+}
+
+model Player {
+  id          String    @id @default(uuid()) @db.Uuid
+  nickname    String    @db.VarChar(20)
+  /// lower + NFC + gộp khoảng trắng — unique không phân biệt hoa thường (A7).
+  nicknameKey String    @unique @map("nickname_key") @db.VarChar(40)
+  avatar      String    @db.VarChar(16)
+  pinHash     String?   @map("pin_hash")
+  lastSeenAt  DateTime? @map("last_seen_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  sessionPlayers   SessionPlayer[]
+  hostedSessions   GameSession[]   @relation("SessionHost")
+  createdSessions  GameSession[]   @relation("SessionCreator")
+  bets             Bet[]
+  transfersFrom    HostTransfer[]  @relation("TransferFrom")
+  transfersTo      HostTransfer[]  @relation("TransferTo")
+  coinTransactions CoinTransaction[]
+
+  @@map("players")
+}
+
+model GameSession {
+  id           String        @id @default(uuid()) @db.Uuid
+  /// Ngày chơi theo Asia/Ho_Chi_Minh (R8).
+  gameDate     DateTime      @unique @map("game_date") @db.Date
+  status       SessionStatus @default(WAITING)
+  hostPlayerId String        @map("host_player_id") @db.Uuid
+  createdById  String        @map("created_by_id") @db.Uuid
+  /// Tăng mỗi lệnh ghi; client chỉ áp snapshot có version lớn hơn (FR-RT-002).
+  version      Int           @default(1)
+  startedAt    DateTime?     @map("started_at") @db.Timestamptz(3)
+  endedAt      DateTime?     @map("ended_at") @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  host             Player            @relation("SessionHost", fields: [hostPlayerId], references: [id], onDelete: Restrict)
+  createdBy        Player            @relation("SessionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  players          SessionPlayer[]
+  rounds           GameRound[]
+  hostTransfers    HostTransfer[]
+  coinTransactions CoinTransaction[]
+
+  @@index([status])
+  @@map("game_sessions")
+}
+
+model SessionPlayer {
+  id              String   @id @default(uuid()) @db.Uuid
+  sessionId       String   @map("session_id") @db.Uuid
+  playerId        String   @map("player_id") @db.Uuid
+  startingBalance Int      @map("starting_balance")
+  /// Chỉ modules/ledger ghi cột này (R3). CHECK balance >= 0 ở migration.
+  balance         Int
+  joinedAt        DateTime @default(now()) @map("joined_at") @db.Timestamptz(3)
+
+  session          GameSession       @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  player           Player            @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  bets             Bet[]
+  coinTransactions CoinTransaction[]
+
+  @@unique([sessionId, playerId])
+  @@map("session_players")
+}
+
+model GameRound {
+  id          String      @id @default(uuid()) @db.Uuid
+  sessionId   String      @map("session_id") @db.Uuid
+  roundNumber Int         @map("round_number")
+  status      RoundStatus @default(BETTING)
+  /// 0 phần tử trước khi lắc, đúng 3 khi SETTLED (CHECK ở migration). Chỉ server sinh (R1).
+  dice        Animal[]    @default([])
+  startedById String      @map("started_by_id") @db.Uuid
+  startedAt   DateTime    @default(now()) @map("started_at") @db.Timestamptz(3)
+  lockedAt    DateTime?   @map("locked_at") @db.Timestamptz(3)
+  settledAt   DateTime?   @map("settled_at") @db.Timestamptz(3)
+  cancelledAt DateTime?   @map("cancelled_at") @db.Timestamptz(3)
+
+  session          GameSession       @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  bets             Bet[]
+  coinTransactions CoinTransaction[]
+
+  @@unique([sessionId, roundNumber])
+  @@map("game_rounds")
+}
+
+model Bet {
+  id              String    @id @default(uuid()) @db.Uuid
+  roundId         String    @map("round_id") @db.Uuid
+  sessionPlayerId String    @map("session_player_id") @db.Uuid
+  playerId        String    @map("player_id") @db.Uuid
+  animal          Animal
+  /// CHECK amount IN (1,2,5,10) ở migration (R4).
+  amount          Int
+  status          BetStatus @default(PLACED)
+  matchCount      Int?      @map("match_count")
+  payout          Int?
+  /// Idempotency key do client sinh (R6).
+  requestId       String    @map("request_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  resolvedAt      DateTime? @map("resolved_at") @db.Timestamptz(3)
+
+  round            GameRound         @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  sessionPlayer    SessionPlayer     @relation(fields: [sessionPlayerId], references: [id], onDelete: Restrict)
+  player           Player            @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  coinTransactions CoinTransaction[]
+
+  @@unique([roundId, playerId, requestId])
+  @@index([roundId, status])
+  @@map("bets")
+}
+
+/// Ledger insert-only: trigger chặn UPDATE/DELETE (R3, FR-LEDG-002).
+model CoinTransaction {
+  id              BigInt     @id @default(autoincrement())
+  sessionId       String     @map("session_id") @db.Uuid
+  sessionPlayerId String     @map("session_player_id") @db.Uuid
+  playerId        String     @map("player_id") @db.Uuid
+  roundId         String?    @map("round_id") @db.Uuid
+  betId           String?    @map("bet_id") @db.Uuid
+  type            LedgerType
+  amount          Int
+  balanceAfter    Int        @map("balance_after")
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  session       GameSession   @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  sessionPlayer SessionPlayer @relation(fields: [sessionPlayerId], references: [id], onDelete: Restrict)
+  player        Player        @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  round         GameRound?    @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  bet           Bet?          @relation(fields: [betId], references: [id], onDelete: Restrict)
+
+  /// Một payout/huỷ/hoàn cho mỗi cược (R5).
+  @@unique([betId, type])
+  @@index([sessionPlayerId, id])
+  @@index([sessionId])
+  @@map("coin_transactions")
+}
+
+model HostTransfer {
+  id           String             @id @default(uuid()) @db.Uuid
+  sessionId    String             @map("session_id") @db.Uuid
+  fromPlayerId String?            @map("from_player_id") @db.Uuid
+  toPlayerId   String             @map("to_player_id") @db.Uuid
+  reason       HostTransferReason
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  session    GameSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  fromPlayer Player?     @relation("TransferFrom", fields: [fromPlayerId], references: [id], onDelete: Restrict)
+  toPlayer   Player      @relation("TransferTo", fields: [toPlayerId], references: [id], onDelete: Restrict)
+
+  @@index([sessionId, createdAt])
+  @@map("host_transfers")
+}
+
+model RateLimitBucket {
+  key         String   @id @db.VarChar(128)
+  windowStart DateTime @map("window_start") @db.Timestamptz(3)
+  count       Int
+
+  @@map("rate_limit_buckets")
+}

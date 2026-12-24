@@ -1,0 +1,85 @@
+# Implements: FR-OPS-001 — cổng chất lượng cho mọi PR vào main và push lên main.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: bau_cua
+          POSTGRES_PASSWORD: bau_cua
+          POSTGRES_DB: bau_cua_test
+        ports:
+          - 54330:5432
+        options: >-
+          --health-cmd "pg_isready -U bau_cua -d bau_cua_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      # DB dùng một lần trong job CI, không phải credential môi trường thật.
+      TEST_DATABASE_URL: postgresql://bau_cua:bau_cua@localhost:54330/bau_cua_test
+      DATABASE_URL: postgresql://bau_cua:bau_cua@localhost:54330/bau_cua_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Secret tạm cho job (build cần config hợp lệ)
+        run: |
+          echo "SESSION_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "SHARED_LOGIN_USERNAME=team" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: echo "SHARED_LOGIN_PASSWORD_HASH=$(npm run -s hash-password -- "$(openssl rand -hex 12)")" >> "$GITHUB_ENV"
+      - run: npx prisma validate
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:integration
+      - run: npm run test:golden
+      - run: npm run build
+      - run: npm run scan:bundle
+
+  e2e:
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: bau_cua
+          POSTGRES_PASSWORD: bau_cua
+          POSTGRES_DB: bau_cua_e2e
+        ports:
+          - 54330:5432
+        options: >-
+          --health-cmd "pg_isready -U bau_cua -d bau_cua_e2e"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      E2E_DATABASE_URL: postgresql://bau_cua:bau_cua@localhost:54330/bau_cua_e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7

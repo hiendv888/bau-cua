@@ -125,3 +125,4 @@ flowchart LR
 | A12 | Credential mẫu `team` / `xucxaclaixucxac` (DOC §6.1) chỉ dùng cho môi trường dev; production đặt qua env, chủ dự án tự chọn. | DOC đưa làm ví dụ, và cấm lưu mật khẩu trong repo. | FR-AUTH-001 |
 | A13 | Kết thúc xới khi còn lượt `BETTING`/`LOCKED` → lượt đó `CANCELLED`, hoàn toàn bộ cược. | DOC không nói; hoàn cược là cách duy nhất giữ số dư đúng. | FR-SESS-007, FR-LEDG-005 |
 | A14 | Danh hiệu vui (DOC §3.3) hiển thị trong tổng kết xới ở MVP; danh hiệu trên bàn chơi để v1.1. | DOC §15 để "danh hiệu người chơi" ở v1.1, nhưng tổng kết có danh hiệu chỉ là phép tính trên dữ liệu có sẵn. | FR-STAT-004 |
+| A15 | Luật trả thưởng: trúng `m` mặt (m ≥ 1) → nhận lại tiền cược + `cược × m` (net `+cược × m`); không trúng → mất tiền cược. | DOC §3.1 tự mâu thuẫn: công thức `Bet × Match − Bet` và 2 dòng ví dụ cho net thấp hơn một bậc so với bảng chính + câu giải thích + luật truyền thống. Xem mâu thuẫn #8. | BR-LEDG-001, FR-LEDG-003, golden |

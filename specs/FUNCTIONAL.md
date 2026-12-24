@@ -332,7 +332,7 @@ mật khẩu, PIN, cookie, header Authorization. Priority: Must. Liên quan: R10
 |---|---|---|---|
 | BR-BET-001 | Mức chip hợp lệ | {1, 2, 5, 10} | DOC §2.2 |
 | BR-BET-002 | Trần cược một người một lượt | 30 (env `MAX_BET_PER_ROUND`) | DOC §2.2, A2 |
-| BR-LEDG-001 | Trả thưởng một cược | `match > 0 ? amount × (match + 1) : 0` | DOC §3.1 |
+| BR-LEDG-001 | Trả thưởng một cược | `match > 0 ? amount × (match + 1) : 0` (net = `amount × match`, thua mất `amount`) | DOC §3.1 bảng chính, A15 |
 | BR-SESS-001 | Số dư khởi tạo mỗi xới | 100 xu (env `STARTING_BALANCE`) | DOC §3.2 |
 | BR-SESS-002 | Số xới mỗi ngày | 1 (theo `Asia/Ho_Chi_Minh`) | DOC §4.2 |
 | BR-SESS-003 | Ngưỡng nhận quyền host | host offline > 300 giây | DOC §10.4, A10 |
@@ -349,6 +349,7 @@ mật khẩu, PIN, cookie, header Authorization. Priority: Must. Liên quan: R10
 | 5 | Yêu cầu gốc (DOC trang 1): "cược các mức 1, 2, 5, tối đa 10 đồng" | DOC §2.2: trần lượt đề xuất 30 | Chip tối đa 10, trần lượt 30 (A2) | "Tối đa 10" gắn với danh sách mức chip |
 | 6 | DOC §8 `players.nickname UNIQUE` | DOC §8 ghi chú: unique theo session nếu muốn tái sử dụng | Unique toàn cục, không phân biệt hoa thường (A7) | Nhân vật giữ lịch sử qua các ngày |
 | 7 | DOC §4.2 trạng thái `ARCHIVED` | DOC §14 "lưu toàn bộ lịch sử" | Không dùng `ARCHIVED` ở MVP | `FINISHED` đã bất biến; không có thao tác lưu trữ riêng |
+| 8 | DOC §3.1 công thức `NetProfit = Bet × Match − Bet` và 2 dòng ví dụ (Bố Già 10 Cá ra 2 Cá → +10; Sếp Tổng 10 Bầu ra 3 Bầu → +20) | DOC §3.1 bảng "đặt 10 xu vào Cá" (1 Cá +10, 2 Cá +20, 3 Cá +30), câu "1 mặt trùng được hoàn tiền cược và thêm phần thưởng bằng tiền cược", dòng ví dụ Dev Ế (5 Cua ra 1 Cua → +5) | Net = `Bet × Match` (payout = `Bet × (Match + 1)`) — A15 | Khớp luật Bầu Cua truyền thống, bảng chính và câu giải thích; công thức DOC cho 1 mặt trùng net 0 (không thắng gì) là sai luật |
 
 ## Depth Enforcement Pass
 
