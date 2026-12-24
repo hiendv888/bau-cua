@@ -16,7 +16,7 @@ import type { TableSnapshot } from "@/modules/realtime/snapshot";
 export default function LobbyPage() {
   const router = useRouter();
   const toast = useToast();
-  const { snapshot, me, loaded, authError, run } = useTableSnapshot();
+  const { snapshot, me, online: onlineAll, loaded, authError, run } = useTableSnapshot();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -136,9 +136,26 @@ export default function LobbyPage() {
         )}
       </section>
 
+      {onlineAll.length > 0 && (
+        <section className="mt-6">
+          <h2 className="font-bold text-gold-soft">Đang online ({onlineAll.length})</h2>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {onlineAll.map((p) => (
+              <li key={p.nickname} className="flex items-center gap-1.5 rounded-full bg-black/30 px-3 py-1.5 text-sm">
+                <span aria-hidden>{p.avatar}</span>
+                <span>{p.nickname}</span>
+                <span className="size-2 rounded-full bg-jade" role="img" aria-label="online" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {s && s.players.length > 0 && (
         <section className="mt-6">
-          <h2 className="font-bold text-gold-soft">Đang online ({online.length})</h2>
+          <h2 className="font-bold text-gold-soft">
+            Trong xới ({s.players.length}) · online {online.length}
+          </h2>
           <ul className="mt-2 flex flex-wrap gap-2">
             {s.players.map((p) => {
               const on = isOnline(p.lastSeenAt, s.serverTime, s.config.onlineWindowSeconds);

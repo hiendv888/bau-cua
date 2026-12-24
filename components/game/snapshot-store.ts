@@ -2,10 +2,16 @@
 // poll theo trạng thái realtime, diff stake để chạy hiệu ứng chip bay. Không tự tính số dư (R2).
 import type { Animal } from "@/modules/game/animals";
 import type { TableSnapshot } from "@/modules/realtime/snapshot";
+import type { PublicJwk } from "@/modules/realtime/signing";
 import type { RoundView } from "@/modules/round/view";
 
 export type Me = { playerId: string; nickname: string; avatar: string; hasPin: boolean; joined: boolean };
-export type CurrentResponse = { snapshot: TableSnapshot | null; me: Me };
+export type CurrentResponse = {
+  snapshot: TableSnapshot | null;
+  me: Me;
+  online: { nickname: string; avatar: string }[];
+  realtime: { verifyKey: PublicJwk };
+};
 
 /**
  * `authoritative` = kết quả GET /api/sessions/current (server nói xới hiện tại là gì). Broadcast/response lệnh chỉ

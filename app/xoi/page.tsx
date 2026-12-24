@@ -19,7 +19,7 @@ import { diffStakes, myStakeTotal } from "@/components/game/snapshot-store";
 import { setSoundEnabled, sound, soundEnabled } from "@/components/game/sound";
 import { useIsDesktop, usePrefersReducedMotion, useReveal } from "@/components/game/use-reveal";
 import { useTableSnapshot, type Connection } from "@/components/game/use-table-snapshot";
-import { api, ApiError } from "@/components/lib/api";
+import { api, apiWithRetry, ApiError } from "@/components/lib/api";
 import { Button } from "@/components/ui/button";
 import { Disclaimer } from "@/components/ui/disclaimer";
 import { useToast } from "@/components/ui/toast";
@@ -56,17 +56,11 @@ function Table() {
   const [soundOn, setSoundOn] = useState(() => (typeof window === "undefined" ? true : soundEnabled()));
   const [flights, setFlights] = useState<Flight[]>([]);
   const [prevRound, setPrevRound] = useState(snapshot?.round ?? null);
-  const [clock, setClock] = useState(0);
 
   useEffect(() => {
     if (authError === "UNAUTHENTICATED") router.replace("/dang-nhap");
     else if (authError === "PLAYER_REQUIRED") router.replace("/chon-nhan-vat");
   }, [authError, router]);
-  // Đồng hồ thô để tính "host vắng lâu".
-  useEffect(() => {
-    const t = setInterval(() => setClock(Date.now()), 15_000);
-    return () => clearInterval(t);
-  }, []);
 
   // Chip bay cho cược của người khác (cược của mình bay ngay lúc bấm).
   const round = snapshot?.round ?? null;
@@ -139,8 +133,9 @@ function Table() {
     results: resultKey ? round?.results ?? null : null,
   });
   const host = s.players.find((p) => p.playerId === s.session.hostPlayerId);
+  // Theo giờ server của snapshot, không theo đồng hồ máy (review spec #6).
   const hostOfflineLong =
-    clock > 0 && (!host?.lastSeenAt || clock - Date.parse(host.lastSeenAt) > s.config.hostClaimAfterSeconds * 1000);
+    !host?.lastSeenAt || Date.parse(s.serverTime) - Date.parse(host.lastSeenAt) > s.config.hostClaimAfterSeconds * 1000;
 
   let bowlMode: BowlMode = "open";
   if (animating) bowlMode = reveal.phase === "shaking" ? "shaking" : "open";
@@ -179,8 +174,10 @@ function Table() {
     if (!reduced) {
       setFlights((fs) => [...fs, { key: `me|${crypto.randomUUID()}`, from: anchorKey.chipBar, to: anchorKey.tile(animal), amount: chip }]);
     }
+    // Một requestId cho một lần chạm; lỗi mạng/5xx gửi lại cùng key → không trừ xu hai lần (R6).
+    const body = { animal, amount: chip, requestId: crypto.randomUUID() };
     try {
-      await run(() => api<CmdResult>("POST", `/api/rounds/${round.id}/bets`, { animal, amount: chip, requestId: crypto.randomUUID() }));
+      await run(() => apiWithRetry<CmdResult>("POST", `/api/rounds/${round.id}/bets`, body));
     } catch (e) {
       toast(friendlyMessage(e instanceof ApiError ? e.code : "INTERNAL_ERROR"), "error");
     }
@@ -287,7 +284,7 @@ function Table() {
 
       <div className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-felt-dark via-felt-dark/95 to-transparent px-3 pb-[max(env(safe-area-inset-bottom),12px)] pt-6">
         <div className="mx-auto flex max-w-3xl flex-col gap-2">
-          {joined && <HostPanel snapshot={s} meId={me.playerId} busy={busy} hostOfflineLong={hostOfflineLong} onAction={onHost} />}
+          {joined && <HostPanel snapshot={s} meId={me.playerId} busy={busy || animating} hostOfflineLong={hostOfflineLong} onAction={onHost} />}
           {joined && (
             <ChipBar
               balance={myBalance}
@@ -314,10 +311,11 @@ function Table() {
         onTab={(tab) => setPanel({ open: true, tab })}
         onClose={() => setPanel((p) => ({ ...p, open: false }))}
         sessionId={s.session.id}
-        players={s.players}
+        players={players}
+        ranking={s.ranking}
         hostId={s.session.hostPlayerId}
         meId={me.playerId}
-        version={s.version}
+        version={animating ? -1 : s.version}
       />
     </main>
   );

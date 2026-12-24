@@ -12,6 +12,8 @@ import {
   type CurrentResponse,
   type Me,
 } from "./snapshot-store";
+import { importVerifyKey, verifySignedSnapshot } from "./verify-snapshot";
+import type { PublicJwk } from "@/modules/realtime/signing";
 
 export type Connection = "realtime" | "polling" | "offline";
 
@@ -25,6 +27,8 @@ export function useTableSnapshot() {
   const [subscribed, setSubscribed] = useState(false);
   const [failures, setFailures] = useState(0);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [verifyJwk, setVerifyJwk] = useState<PublicJwk | null>(null);
+  const [online, setOnline] = useState<CurrentResponse["online"]>([]);
 
   const snapRef = useRef<TableSnapshot | null>(null);
   const subscribedRef = useRef(false);
@@ -47,6 +51,8 @@ export function useTableSnapshot() {
       }
       apply(r.snapshot, true);
       setMe(r.me);
+      setOnline(r.online);
+      setVerifyJwk((cur) => (cur && cur.x === r.realtime.verifyKey.x ? cur : r.realtime.verifyKey));
       failuresRef.current = 0;
       setFailures(0);
     } catch (e) {
@@ -60,24 +66,29 @@ export function useTableSnapshot() {
 
   // Polling: chu kỳ tự điều chỉnh, dừng khi tab ẩn, lấy ngay khi tab hiện lại.
   useEffect(() => {
+    // Mỗi lần (re)start tăng `generation`; vòng cũ thấy lệch thế hệ thì dừng → không bao giờ có 2 vòng poll song
+    // song kể cả khi request cũ treo (review bảo mật #10).
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
-    const loop = async () => {
-      if (stopped) return;
+    let generation = 0;
+    const loop = async (gen: number) => {
+      if (stopped || gen !== generation) return;
       if (document.visibilityState === "visible") await refresh();
-      if (stopped) return;
+      if (stopped || gen !== generation) return;
       timer = setTimeout(
-        loop,
+        () => void loop(gen),
         pollDelay({ subscribed: subscribedRef.current, staleUntil: staleUntil.current, now: Date.now(), failures: failuresRef.current }),
       );
     };
-    const onVisible = () => {
-      if (document.visibilityState === "visible") {
-        clearTimeout(timer);
-        void loop();
-      }
+    const restart = () => {
+      clearTimeout(timer);
+      generation += 1;
+      void loop(generation);
     };
-    void loop();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") restart();
+    };
+    restart();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onVisible);
     return () => {
@@ -91,17 +102,22 @@ export function useTableSnapshot() {
   // Realtime: chỉ khi có cấu hình Supabase và đã biết xới.
   const sessionId = snapshot?.session.id;
   useEffect(() => {
-    if (!SUPABASE_URL || !SUPABASE_KEY || !sessionId) return;
+    if (!SUPABASE_URL || !SUPABASE_KEY || !sessionId || !verifyJwk) return;
     let cancelled = false;
     let cleanup: (() => void) | undefined;
-    void import("@supabase/supabase-js").then(({ createClient }) => {
+    void Promise.all([import("@supabase/supabase-js"), importVerifyKey(verifyJwk)]).then(([{ createClient }, key]) => {
       if (cancelled) return;
       const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
         auth: { persistSession: false, autoRefreshToken: false },
       });
       const channel = client
         .channel(`bau-cua:${sessionId}`, { config: { broadcast: { self: false } } })
-        .on("broadcast", { event: "snapshot" }, (msg) => apply(msg.payload as TableSnapshot, false))
+        // Kênh public: ai có anon key cũng gửi được → chỉ áp bản có chữ ký server hợp lệ.
+        .on("broadcast", { event: "snapshot" }, (msg) => {
+          void verifySignedSnapshot(key, msg.payload).then((s) => {
+            if (s && !cancelled) apply(s, false);
+          });
+        })
         .subscribe((status) => {
           const ok = status === "SUBSCRIBED";
           subscribedRef.current = ok;
@@ -117,7 +133,7 @@ export function useTableSnapshot() {
       cleanup?.();
       setSubscribed(false);
     };
-  }, [sessionId, apply]);
+  }, [sessionId, verifyJwk, apply]);
 
   /** Chạy một lệnh ghi; response mang snapshot mới được áp ngay cho người thao tác. */
   const run = useCallback(
@@ -131,5 +147,5 @@ export function useTableSnapshot() {
   );
 
   const connection: Connection = failures > 1 ? "offline" : subscribed ? "realtime" : "polling";
-  return { snapshot, me, loaded, connection, authError, refresh, run, setMe };
+  return { snapshot, me, online, loaded, connection, authError, refresh, run, setMe };
 }

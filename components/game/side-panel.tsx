@@ -39,6 +39,7 @@ export function SidePanel({
   onClose,
   sessionId,
   players,
+  ranking,
   hostId,
   meId,
   version,
@@ -49,6 +50,8 @@ export function SidePanel({
   onClose: () => void;
   sessionId: string;
   players: SnapshotPlayer[];
+  /** Thứ hạng do server tính (snapshot.ranking). */
+  ranking: string[];
   hostId: string;
   meId: string | undefined;
   version: number;
@@ -62,7 +65,8 @@ export function SidePanel({
     if (tab === "ledger") api<{ transactions: LedgerRow[] }>("GET", `/api/sessions/${sessionId}/ledger`).then((r) => setLedger(r.transactions), () => {});
   }, [open, tab, sessionId, version]);
 
-  const ranked = [...players].sort((a, b) => b.balance - a.balance || a.joinedAt.localeCompare(b.joinedAt));
+  const byId = new Map(players.map((p) => [p.playerId, p]));
+  const ranked = ranking.map((id) => byId.get(id)).filter((p): p is SnapshotPlayer => Boolean(p));
   const tabs: [Tab, string][] = [
     ["rank", "Xếp hạng"],
     ["rounds", "Lịch sử lượt"],
