@@ -17,7 +17,7 @@
 | R8 | Ngày theo UTC; reset `players`; ghi lên xới `FINISHED` | `lib/time.vnDate()`; mọi lệnh ghi kiểm `status <> 'FINISHED'` trong transaction | Cho phép mở lại xới đã kết thúc | boundary scan + integration |
 | R9 | Tích hợp thanh toán, nạp/rút, quy đổi | Dòng "Xu ảo, chơi cho vui" ở layout sau đăng nhập | Bất kỳ yêu cầu gắn giá trị thật cho xu | boundary scan + review |
 | R10 | Literal secret trong code; đọc env secret ngoài `lib/config.ts`; log mật khẩu/PIN/cookie; `NEXT_PUBLIC_` cho secret | Env qua `getConfig()` server-only; hash scrypt | — | hook `guard-secrets-pii` + boundary scan + `scan:bundle` |
-| R11 | Client ghi DB/trạng thái qua Supabase; snapshot chứa field xác thực | Server broadcast snapshot sau commit; client chỉ đọc; polling fallback | Chuyển sang private channel | boundary scan + unit snapshot |
+| R11 | Client ghi DB/trạng thái qua Supabase; snapshot chứa field xác thực; client áp tin broadcast chưa verify chữ ký | Server broadcast snapshot đã ký ECDSA sau commit; client verify rồi mới áp; polling fallback | Chuyển sang private channel | boundary scan + unit signing + unit snapshot |
 | R12 | Thao tác host không log; log chứa PII xác thực | `log.info("session.*"/"round.*", {ids, result})`; `host_transfers` | — | review |
 
 ## Boundary scan
@@ -52,11 +52,14 @@ trừ. Bất kỳ hit nào = FAIL.
 
 - Kiểm chứng mật mã kết quả (commit-reveal) — người chơi tin server.
 - Chống một thành viên team cố tình nhận nhân vật không có PIN của người khác — PIN là cách phòng.
-- Kênh realtime public: ai có anon key + id xới nghe được snapshot (A11). Dữ liệu chỉ là xu ảo.
+- Kênh realtime public: ai có anon key + id xới **nghe** được snapshot (A11) — dữ liệu chỉ là xu ảo. Gửi tin
+  giả thì không tác dụng: client chỉ nhận snapshot có chữ ký server.
+- Rate limit đăng nhập theo IP: cả văn phòng chung một IP NAT, 10 lần sai trong 15 phút khoá đăng nhập của cả
+  team; PIN 5 lần sai khoá nhân vật 15 phút kể cả với chủ nhân vật (review bảo mật #6 — nợ chấp nhận).
 - Hơn ~50 người chơi đồng thời một xới; nhiều team độc lập trên cùng một deploy.
 
 ## 4. Ngoại lệ đã duyệt
 
 | # | Rule | Ngoại lệ | Lý do | Người duyệt | Ngày |
 |---|---|---|---|---|---|
-| — | — | — | — | — | — |
+| E1 | R10 | `proxy.ts` đọc `process.env.SESSION_SECRET` trực tiếp | Proxy (Next 16) không import được `lib/config` (server-only + Zod); chỉ dùng để verify chữ ký cookie, không log, không trả ra | **Đề xuất — chờ chủ dự án duyệt** | 2026-12-24 |

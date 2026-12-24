@@ -197,8 +197,10 @@ Priority: Should. Nguồn: DOC §5.1 "Xem lịch sử". Liên quan: R7.
 `version` của xới và phát snapshot công khai lên kênh realtime của xới.
 Priority: Must. Nguồn: DOC §7.2, §9.4. Liên quan: R11.
 
-**FR-RT-002** — *Ubiquitous.* The system SHALL chỉ áp snapshot có `version` lớn hơn bản client đang giữ;
-snapshot tới trễ hoặc trùng bị bỏ qua. Priority: Must. Nguồn: DOC §7.2.
+**FR-RT-002** — *Ubiquitous.* The system SHALL chỉ áp snapshot broadcast có chữ ký hợp lệ của server
+(ECDSA P-256) và có `version` lớn hơn hoặc bằng bản client đang giữ (bằng nhau: cập nhật presence/serverTime);
+snapshot cũ hơn bị bỏ qua. Lệnh không đổi trạng thái (join lại, cược trùng, khoá lại, lắc trùng) không phát
+broadcast. Priority: Must. Nguồn: DOC §7.2, review 2026-12-24. Liên quan: R11.
 
 **FR-RT-003** — *State-driven.* WHILE realtime chưa cấu hình hoặc mất kết nối, the system SHALL lấy
 snapshot bằng polling mỗi 2 giây; WHILE realtime kết nối, polling giãn ra 15 giây (heartbeat + lưới an toàn).

@@ -246,7 +246,14 @@ Không có `pinHash`, cookie, request id hay bet id trong snapshot (R11, NFR-SEC
 người xem (`me`: playerId, đã join chưa, có PIN chưa) trả kèm ở `GET /api/sessions/current`, không broadcast.
 
 **Phát**: route ghi build snapshot sau commit, trả trong response cho người thao tác, rồi
-`after(() => publish(snapshot))`. Publisher Supabase: `POST {URL}/realtime/v1/api/broadcast` body
+`after(() => publish(snapshot))` — chỉ khi lệnh thật sự đổi trạng thái (lệnh no-op không phát). Snapshot dựng
+lỗi sau commit → response 200 `snapshot: null`, client tự poll (không để client tưởng lệnh thất bại rồi bấm lại).
+
+**Chữ ký**: kênh Broadcast public cho phép mọi client có anon key gửi tin, nên payload là `{ data, sig }` —
+`data` là JSON snapshot, `sig` là ECDSA P-256/SHA-256 (IEEE P1363) bằng khoá dẫn xuất HKDF từ `SESSION_SECRET`
+(`modules/realtime/signing.ts`). `GET /api/sessions/current` trả khoá công khai (JWK); client verify bằng Web
+Crypto (`components/game/verify-snapshot.ts`) và bỏ tin không hợp lệ. Snapshot có thêm `ranking` (thứ tự do
+server tính) để client không tự xếp hạng. Publisher Supabase: `POST {URL}/realtime/v1/api/broadcast` body
 `{ messages: [{ topic: "bau-cua:<sessionId>", event: "snapshot", payload }] }`, header `apikey` +
 `Authorization: Bearer <service key>`, timeout 3 s; lỗi chỉ log `realtime.publish_failed` (không ảnh hưởng
 lệnh đã commit). Thiếu env → `noopPublisher`.
@@ -256,7 +263,7 @@ Polling `GET /api/sessions/current`: 2 s khi không có realtime; 15 s khi realt
 poll thấy version mới hơn mà realtime không gửi trong 10 s qua dù version đã đổi → coi realtime hỏng, poll 3 s
 trong 60 s (quota Supabase hết hay kênh câm). Tab ẩn (`visibilitychange`) → dừng poll, quay lại thì lấy ngay.
 
-**Presence**: `GET /api/sessions/current` ghi `players.last_seen_at = now()` khi giá trị cũ > 10 s
+**Presence** (`modules/player/presence.ts`, chủ bảng `players`): `GET /api/sessions/current` ghi `players.last_seen_at = now()` khi giá trị cũ > 10 s
 (`UPDATE … WHERE last_seen_at IS NULL OR last_seen_at < now() - interval '10 seconds'`). Online = `serverTime −
 lastSeenAt ≤ 45 s`, tính ở client theo `serverTime` của snapshot. Presence không bump version (không broadcast).
 
