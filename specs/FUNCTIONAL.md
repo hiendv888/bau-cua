@@ -76,11 +76,11 @@ Priority: Must. Nguồn: DOC §4.2 quy định 3–4, §10.3. Liên quan: R3, BR
 đặt cược ngay; lượt đã `LOCKED`/`SETTLED` không ghi nhận gì cho người mới.
 Priority: Must. Nguồn: DOC §4.2 quy định 5, §10.3. Liên quan: A3.
 
-**FR-SESS-006** — *Event-driven.* WHEN host chọn một player đã join (không phải chính mình) để chuyển
-quyền, the system SHALL đổi `host_player_id`, ghi `host_transfers (from, to, reason=TRANSFER)` và phát
-snapshot. Người nhận chưa join → 422 `TARGET_NOT_JOINED`; xới `FINISHED` → 409. Chuyển host và lắc của
-cùng xới được tuần tự hoá (không chuyển giữa lúc đang trả thưởng).
-Priority: Must. Nguồn: DOC §5.2, yêu cầu gốc "cho phép đổi chủ game cho từng người". Liên quan: R7, R12.
+**FR-SESS-006** — *Event-driven.* WHEN chủ xới chọn một thành viên đã join (không phải chính mình, chưa bị mời ra)
+để chuyển quyền **khi không có lượt đang mở**, the system SHALL đổi `host_player_id`, reset đồng hồ thao tác, ghi
+`host_transfers (TRANSFER)` và phát snapshot. Lượt đang mở → 409 `ROUND_IN_PROGRESS` (đổi nhà cái giữa lượt sẽ đổi
+người chịu cược đã nhận); người nhận chưa join → 422 `TARGET_NOT_JOINED`.
+Priority: Must. Nguồn: DOC §5.2, INPUT 2026-12-24 "chủ xới được quyền gán lại chủ xới". Liên quan: R7, R12.
 
 **FR-SESS-007** — *Event-driven.* WHEN host kết thúc xới, the system SHALL chuyển xới `→ FINISHED`, ghi
 `ended_at`; lượt còn `BETTING`/`LOCKED` bị `CANCELLED` và hoàn cược (FR-LEDG-005) trong cùng transaction.
@@ -90,9 +90,21 @@ Không phải host → 403 `NOT_HOST`. Priority: Must. Nguồn: DOC §4.1 bướ
 mở lượt, cược, huỷ, khoá, lắc, chuyển/nhận host) với 409 `SESSION_FINISHED`.
 Priority: Must. Nguồn: DOC §4.2 quy định 6, REQ-14. Liên quan: R8.
 
-**FR-SESS-009** — *State-driven.* WHILE host offline quá 300 giây và xới chưa kết thúc, the system SHALL
-cho player khác đã join nhận quyền host (`host_transfers.reason = CLAIM`). Host còn online → 409
-`HOST_ONLINE`. Priority: Should. Nguồn: DOC §10.4. Liên quan: A10, BR-SESS-003.
+**FR-SESS-009** — *State-driven.* WHILE xới chưa kết thúc và chủ xới không thao tác (start, mở lượt, khoá, lắc, chuyển
+quyền) quá `HOST_IDLE_SECONDS` (mặc định 120), the system SHALL tự chuyển quyền chủ xới cho thành viên nhiều xu nhất
+(ưu tiên người đang online, hoà → join sớm), ghi `host_transfers (IDLE)`; lượt đang mở bị huỷ và hoàn cược. Không
+còn ai khác có xu → giữ chủ xới, tính lại hạn. Kiểm khi client lấy snapshot và trước lệnh của chủ xới (không có cron
+phút trên Vercel Hobby); client hết đếm ngược thì đồng bộ ngay.
+Priority: Must. Nguồn: INPUT 2026-12-24 "sau 2 phút không thao tác sẽ chuyển cho chủ xới khác". Liên quan: A10.
+
+**FR-SESS-010** — *Event-driven.* WHEN chủ xới về 0 xu sau khi trả thưởng, the system SHALL tự chuyển quyền chủ xới
+cho thành viên nhiều xu nhất (như FR-SESS-009), ghi `host_transfers (ZERO_BALANCE)`, trong cùng transaction lắc.
+Priority: Must. Nguồn: INPUT 2026-12-24.
+
+**FR-SESS-012** — *Event-driven.* WHEN chủ xới mời một thành viên **0 xu và không còn cược chờ** ra khỏi xới, the system
+SHALL đánh dấu `session_players.kicked_at`: người đó rời bàn (không cược, không làm chủ xới, không join lại xới này —
+403 `KICKED`), chỉ còn xem; tổng kết vẫn giữ thành tích. Còn xu/cược chờ → 409 `TARGET_HAS_COINS`; không phải chủ
+xới → 403 `NOT_HOST`. Priority: Must. Nguồn: INPUT 2026-12-24 "chủ xới có thể kích các thành viên 0 xu".
 
 ## 4. ROUND — Lượt chơi và xúc xắc
 
@@ -123,11 +135,17 @@ Priority: Must. Nguồn: DOC §9.3 `GET /api/rounds/:id`.
 bàn chơi và cho xem toàn bộ lịch sử lượt của xới.
 Priority: Must. Nguồn: REQ-04, REQ-07 (P0).
 
+**FR-ROUND-007** — *Unwanted.* IF chủ xới khoá/lắc khi lượt mới mở chưa đủ `MIN_BETTING_SECONDS` (mặc định 10), hoặc
+mở lượt mới khi lượt trước lắc chưa đủ `RESULT_HOLD_SECONDS` (mặc định 12), the system SHALL từ chối 409
+`ROUND_TOO_EARLY` (kèm `retry-after`); UI hiện nút chờ đếm ngược. Priority: Must. Nguồn: INPUT 2026-12-24 "trải
+nghiệm chơi chậm lại mỗi lượt".
+
 ## 5. BET — Đặt và huỷ cược
 
 **FR-BET-001** — *Event-driven.* WHEN player đã join đặt một chip vào một con vật trong lượt `BETTING`, the
 system SHALL tạo cược `PLACED`, trừ xu ngay và ghi ledger `BET −amount` trong cùng transaction. Một lượt
-được cược nhiều con vật, một con vật được cược nhiều lần. Host cũng được cược.
+được cược nhiều con vật, một con vật được cược nhiều lần. Chủ xới đang làm cái không được cược
+(409 `HOST_CANNOT_BET`).
 Priority: Must. Nguồn: DOC §2.2, §3.2 "khi đặt cược trừ xu ngay". Liên quan: R2, R3, A8.
 
 **FR-BET-002** — *Unwanted.* IF cược vi phạm luật, the system SHALL từ chối và không đổi số dư: chip ngoài
@@ -158,6 +176,10 @@ Priority: Must. Nguồn: DOC §8 "dùng transaction khi đặt cược". Liên q
 để mọi cược được chấp nhận đều thuộc trạng thái `BETTING` và được settlement; không có cược "lọt" sau khoá.
 Priority: Must. Nguồn: DOC §12.2 "không thể sửa cược sau khi khóa". Liên quan: R4, R5.
 
+**FR-BET-008** — *Unwanted.* IF nhận thêm (hoặc huỷ) một cược làm khoản lỗ xấu nhất của nhà cái (trên mọi 216 kết
+quả xúc xắc) vượt số dư chủ xới, the system SHALL từ chối 409 `HOST_CANNOT_COVER`. Priority: Must. Nguồn: INPUT
+2026-12-24 "chủ xới phải dùng xu của mình trả người thắng". Liên quan: R4.
+
 ## 6. LEDG — Ledger, settlement, số dư
 
 **FR-LEDG-001** — *Ubiquitous.* The system SHALL ghi mỗi biến động xu thành một dòng `coin_transactions`
@@ -185,6 +207,11 @@ lượt `→ REFUNDED` và ghi ledger `REFUND +amount`. Priority: Must. Nguồn:
 **FR-LEDG-006** — *Event-driven.* WHEN player mở lịch sử xu của mình, the system SHALL liệt kê giao dịch
 của chính player đó trong xới (loại, số xu, số dư sau, lượt, thời điểm). Không xem được của người khác.
 Priority: Should. Nguồn: DOC §5.1 "Xem lịch sử". Liên quan: R7.
+
+**FR-LEDG-007** — *Event-driven.* WHEN lượt được lắc, the system SHALL lấy nhà cái là chủ xới lúc mở lượt
+(`game_rounds.banker_player_id`): cược thắng → người chơi nhận `PAYOUT = amount × (m + 1)`, nhà cái ghi `HOST_PAYOUT =
+−amount × m`; cược thua → nhà cái ghi `HOST_COLLECT = +amount`. Tổng xu của xới được bảo toàn (tổng số dư + cược đang
+chờ = tổng xu khởi tạo). Priority: Must. Nguồn: INPUT 2026-12-24. Liên quan: R3, R5, A1.
 
 ## 7. RT — Realtime và presence
 
@@ -262,7 +289,7 @@ Priority: Must. Nguồn: DOC §2.1, §2.2, §13 màn 03.
 Kết thúc xới (hộp xác nhận). Player thường không thấy; nút "Nhận quyền host" chỉ hiện khi đủ điều kiện
 FR-SESS-009. Priority: Must. Nguồn: DOC §5.
 
-**FR-UI-006** — Hiệu ứng theo DOC §2.3: avatar bounce khi join, chip bay từ avatar vào ô, bàn tối + bát
+**FR-UI-006** — Hiệu ứng theo DOC §2.3, nhịp chậm (INPUT 2026-12-24: rung 3 s, hồi hộp "mở bát" 1,5 s, lật 1 s/viên): avatar bounce khi join, chip bay từ avatar vào ô, bàn tối + bát
 rung khi lắc, lật lần lượt 3 mặt, ô thắng sáng lên, người thắng có coin + confetti, người thua hiện "−x"
 nhẹ, podium ở tổng kết. Số dư hiển thị chỉ cập nhật sau khi lật xong. `prefers-reduced-motion` → bỏ
 chuyển động, giữ thông tin. Priority: Must. Nguồn: DOC §2.3.
@@ -287,6 +314,11 @@ xu rồi, cược nhỏ lại nhé"). Lỗi mạng → toast + tự thử lại 
 
 **FR-UI-013** — Bàn chơi điều khiển được bằng bàn phím (Tab tới ô con vật/chip, Enter đặt), kết quả lắc
 đọc qua `aria-live`, tương phản chữ ≥ 4.5:1. Priority: Should. Liên quan: NFR-A11Y-001.
+
+**FR-UI-014** — Sau mỗi lượt, bản tin trêu: mỗi người thua (kể cả nhà cái lỗ) một câu đùa có tên mình, người ăn đậm
+nhất (≥ 10 xu) một câu khen; câu do server chọn tất định theo (lượt, người chơi) và gửi trong snapshot nên cả bàn
+thấy giống nhau. Vừa lật bát → overlay hiện lần lượt từng câu; sau đó giữ bản gọn dưới bàn tới lượt sau. Câu đùa bạn
+bè, không xúc phạm. Priority: Must. Nguồn: INPUT 2026-12-24.
 
 ## 10. SEC — Bảo mật
 
@@ -333,14 +365,15 @@ mật khẩu, PIN, cookie, header Authorization. Priority: Must. Liên quan: R10
 | BR-LEDG-001 | Trả thưởng một cược | `match > 0 ? amount × (match + 1) : 0` (net = `amount × match`, thua mất `amount`) | DOC §3.1 bảng chính, A15 |
 | BR-SESS-001 | Số dư khởi tạo mỗi xới | 100 xu (env `STARTING_BALANCE`) | DOC §3.2 |
 | BR-SESS-002 | Số xới mỗi ngày | 1 (theo `Asia/Ho_Chi_Minh`) | DOC §4.2 |
-| BR-SESS-003 | Ngưỡng nhận quyền host | host offline > 300 giây | DOC §10.4, A10 |
+| BR-SESS-003 | Hạn thao tác của chủ xới | 120 giây (env `HOST_IDLE_SECONDS`) rồi tự chuyển | INPUT 2026-12-24, A10 |
+| BR-ROUND-001 | Nhịp lượt | mở cược ≥ 10 s, giữ kết quả ≥ 12 s (env `MIN_BETTING_SECONDS`, `RESULT_HOLD_SECONDS`) | INPUT 2026-12-24 |
 | BR-RT-001 | Ngưỡng online | heartbeat ≤ 45 giây | [ASSUMED] |
 
 ## Mâu thuẫn nguồn đã gỡ
 
 | # | Nguồn A | Nguồn B | Chọn | Lý do |
 |---|---|---|---|---|
-| 1 | DOC §3.1: thắng nhận `bet × match` từ đâu không nói; ví dụ một lượt cộng ra +30 | DOC §4.3: "tổng xu luôn bằng tổng khởi tạo, game không tạo hoặc tiêu huỷ xu" | Nhà cái ảo đối ứng; bảo toàn tính cả nhà cái (A1) | Giữ đúng luật Bầu Cua truyền thống và công thức §3.1; §4.3 đúng khi cộng thêm lãi/lỗ nhà cái |
+| 1 | DOC §3.1: thắng nhận `bet × match` từ đâu không nói; ví dụ một lượt cộng ra +30 | DOC §4.3: "tổng xu luôn bằng tổng khởi tạo, game không tạo hoặc tiêu huỷ xu" | **Chủ xới là nhà cái thật** (INPUT 2026-12-24, thay nhà cái ảo ban đầu): xu chỉ đổi tay giữa người chơi và chủ xới, tổng bảo toàn | INPUT mới nhất; khớp cả §3.1 lẫn §4.3 |
 | 2 | DOC §10.2: trạng thái `ROLLING`, `RESULT` riêng; §9.3 có `POST /roll` và `POST /settle` | DOC §7.3: lưu kết quả trước settlement, settlement đúng một lần | Một lệnh lắc = sinh xúc xắc + lưu + settlement trong một transaction (A9) | Không có lượt kẹt ở `RESULT`; ROLLING/RESULT thành pha animation |
 | 3 | DOC §9.3 `PATCH /api/bets/:id` điều chỉnh cược | DOC §2.2 bước 4 "thay đổi hoặc huỷ cược trước khi khoá" | Huỷ (theo con vật hoặc tất cả) rồi đặt lại; không có PATCH | Cược là chip rời; sửa amount không thuộc mức chip nào |
 | 4 | DOC §4.2 quy định 5: người mới cược từ lượt tiếp theo | DOC §14: để chủ dự án chọn | Cược ngay nếu lượt đang `BETTING` (A3) | Lượt chưa lắc, không ảnh hưởng công bằng |

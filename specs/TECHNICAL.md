@@ -110,6 +110,8 @@ DESIGN §2.
 | `SHARED_LOGIN_PASSWORD_HASH` | Có | `scrypt:…` từ `npm run hash-password` |
 | `STARTING_BALANCE` | Không | Mặc định 100 |
 | `MAX_BET_PER_ROUND` | Không | Mặc định 30 |
-| `HOST_CLAIM_AFTER_SECONDS` | Không | Mặc định 300 |
+| `HOST_IDLE_SECONDS` | Không | Mặc định 120 — chủ xới không thao tác quá hạn thì quyền tự chuyển |
+| `MIN_BETTING_SECONDS` | Không | Mặc định 10 — mở cược tối thiểu trước khi khoá/lắc |
+| `RESULT_HOLD_SECONDS` | Không | Mặc định 12 — giữ kết quả tối thiểu trước lượt sau |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Không | Bật realtime phía client |
 | `SUPABASE_SERVICE_ROLE_KEY` | Không | Server broadcast; chỉ server |

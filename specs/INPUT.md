@@ -30,3 +30,21 @@ docs/Thiết kế game Bầu Cua.pdf
 ## 2026-12-24 — tên đăng nhập do mỗi người tự đặt, chỉ kiểm mật khẩu, tên là định danh người chơi
 
 tên đăng nhập mỗi người tự nghĩ, chỉ kiểm tra password, và dùng tên đăng nhập là id của user luôn
+
+## 2026-12-24 — chủ xới là nhà cái thật; tự chuyển chủ xới khi hết xu hoặc 2 phút không thao tác
+
+kiểm tra lại,
+- người chơi nào bấm start xới thì sẽ làm chủ xới, phải dùng xu của mình trả người thắng và được ăn của người thua
+- chủ xới được quyền gán lại chủ xới cho thành viên khác, hoặc khi về 0 xu sẽ tự chuyển cho người đang nhiều xu nhất trong xới
+- việc lắc là chủ xới tự ấn hay đang tự động -> cần chủ xới làm thủ công, hoặc nếu sau 2 phút không thao tác sẽ chuyển cho chủ xới khác (người đang có xu cao nhất)
+=> đã đáp ứng được 3 yêu cầu này chưa, cần hoàn thiện
+
+## 2026-12-24 — chơi chậm lại mỗi lượt; câu trêu người thua cả team cùng thấy
+
+hiện tại mỗi lượt lắc chơi rất nhanh, chưa có hiệu ứng cảm xúc hài hước cho team
+- cần sửa để trải nghiệm chơi chậm lại mỗi lượt
+- có các câu đùa trêu cho mỗi người chơi bị thua ở lượt đó, cả team đều nhìn thấy text này
+
+## 2026-12-24 — chủ xới mời thành viên hết xu ra khỏi xới
+
+và bổ sung thêm tính năng chủ xới có thể kích các thành viên 0 xu

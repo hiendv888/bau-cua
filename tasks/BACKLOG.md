@@ -67,3 +67,6 @@ Thứ tự build theo topological của cột `Depends`. Mọi task tạo endpoi
 | T-021 | DONE | E5 | P0 | e2e Playwright: luồng chính 2 người, reload, mobile, axe | T-017, T-019 | FR-OPS-001, FR-UI-008 |
 | T-022 | DONE | E5 | P0 | Deploy production: GitHub remote, Supabase, Vercel, env, smoke | T-021 | FR-OPS-003 |
 | T-023 | DONE | E2 | P0 | Đăng nhập bằng tên tự đặt + mật khẩu chung; tên là định danh (INPUT 2026-12-24) | T-005, T-006 | FR-AUTH-001, FR-AUTH-005, FR-PLAY-001, FR-PLAY-002, FR-PLAY-003, FR-UI-001, FR-UI-002 |
+| T-024 | DONE | E3 | P0 | Chủ xới là nhà cái thật; tự chuyển khi hết xu / 2 phút không thao tác (INPUT 2026-12-24) | T-009, T-010, T-011 | FR-LEDG-007, FR-BET-001, FR-BET-008, FR-SESS-006, FR-SESS-009, FR-SESS-010 |
+| T-025 | DONE | E4 | P0 | Lượt chậm lại + câu trêu người thua cả bàn thấy (INPUT 2026-12-24) | T-017, T-018 | FR-ROUND-007, FR-UI-006, FR-UI-014 |
+| T-026 | DONE | E3 | P1 | Chủ xới mời thành viên hết xu ra khỏi xới (INPUT 2026-12-24) | T-024 | FR-SESS-012 |

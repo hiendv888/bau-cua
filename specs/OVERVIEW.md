@@ -115,16 +115,16 @@ flowchart LR
 
 | # | Giả định `[ASSUMED]` | Lý do | FR/NFR bị ảnh hưởng |
 |---|---|---|---|
-| A1 | Có một **nhà cái ảo** đối ứng mọi cược. Bảo toàn xu tính cả nhà cái: tổng số dư người chơi + lãi/lỗ nhà cái = tổng xu khởi tạo. | DOC §3.1 (trả thưởng `bet × match`) mâu thuẫn DOC §4.3 ("tổng xu luôn bằng tổng khởi tạo"); ví dụ một lượt ở DOC §3.1 cộng ra +30 xu. Xem mâu thuẫn #1. | FR-LEDG-004, FR-STAT-003 |
+| A1 | **Chủ xới là nhà cái thật** (INPUT 2026-12-24): ăn cược thua, trả thưởng bằng xu của mình; chỉ nhận cược trả nổi kết quả xấu nhất; tổng xu xới bảo toàn. | Thay giả định "nhà cái ảo" ban đầu theo yêu cầu chủ dự án. | FR-LEDG-007, FR-BET-008 |
 | A2 | Trần cược một người một lượt = **30 xu**, cấu hình qua env `MAX_BET_PER_ROUND`. | DOC §2.2 và §14 đề xuất 30. Yêu cầu gốc "cược các mức 1, 2, 5, tối đa 10 đồng" hiểu là mức chip tối đa 10, không phải trần lượt. | FR-BET-003 |
 | A3 | Người mới join được đặt cược **ngay** nếu lượt hiện tại đang `BETTING`; lượt đã khoá thì chờ lượt sau. | DOC §4.2 quy định 5 ghi "từ lượt tiếp theo", DOC §14 để mở. Lượt đang mở chưa có kết quả nên cho cược không ảnh hưởng công bằng. | FR-SESS-005 |
 | A4 | Chỉ host được kết thúc xới. | DOC §14 lựa chọn "Chỉ Host". | FR-SESS-007 |
 | A5 | Xới ngày mới do người chơi chủ động tạo (người tạo thành host), không tự tạo theo giờ. Xới hôm trước chưa kết thúc vẫn chơi tiếp qua nửa đêm; phải kết thúc nó trước khi tạo xới mới. | DOC §10.1 luồng "Host login → check → create"; tự tạo theo giờ cần cron, không đáng ở MVP. | FR-SESS-001, FR-SESS-002 |
 | A6 | Lưu toàn bộ lịch sử, không tự xoá. | DOC §14 lựa chọn đầu; dữ liệu nhỏ. | FR-STAT-005 |
 | A7 | Tên đăng nhập do mỗi người tự đặt và là định danh người chơi (duy nhất, không phân biệt hoa thường); server chỉ kiểm mật khẩu chung; không PIN. | INPUT 2026-12-24 (thay đề xuất PIN của DOC §6.2). | FR-AUTH-001, FR-PLAY-001..003 |
-| A8 | Host cũng là người chơi, được đặt cược như mọi người. | DOC không cấm; xúc xắc do server sinh nên host không có lợi thế. | FR-BET-001 |
+| A8 | Chủ xới đang làm cái không đặt cược; chuyển quyền xong thì cược bình thường. | Nhà cái không cược với chính mình (INPUT 2026-12-24). | FR-BET-001 |
 | A9 | Lắc và trả thưởng là **một** thao tác nguyên tử của host (`LOCKED → SETTLED`). `ROLLING`/`RESULT` ở DOC §10.2 là pha trình diễn trên client, không phải trạng thái lưu DB. | Tránh lượt kẹt ở `RESULT` khi server lỗi giữa hai bước; DOC §7.3 "lưu kết quả trước settlement" vẫn giữ trong cùng transaction. Xem mâu thuẫn #2. | FR-ROUND-004, FR-LEDG-003 |
-| A10 | Host offline quá **5 phút** thì player khác trong xới được bấm "nhận quyền host" ở mọi trạng thái xới chưa kết thúc. | DOC §10.4 đề xuất 5 phút (ghi cho `BETTING`); mở rộng cho `LOCKED` để lượt không kẹt. | FR-SESS-009 |
+| A10 | Chủ xới không thao tác 120 s → quyền tự chuyển cho người nhiều xu nhất (ưu tiên online), lượt mở bị huỷ + hoàn cược; về 0 xu → tự chuyển. Bỏ nút "nhận quyền host" cũ. | INPUT 2026-12-24. | FR-SESS-009, FR-SESS-010 |
 | A11 | Realtime dùng Supabase Realtime **Broadcast** kênh public, topic chứa id xới (UUID). Payload là snapshot công khai **có chữ ký ECDSA P-256 của server** (khoá dẫn xuất từ `SESSION_SECRET`); client bỏ mọi tin không ký đúng — vì kênh public cho phép bất kỳ ai có anon key gửi tin (review 2026-12-24). | Private channel cần Realtime Authorization + RLS trên `realtime.messages`, không kiểm được ở môi trường local. | FR-RT-001, FR-RT-002, NFR-SEC-005 |
 | A12 | Credential mẫu `team` / `xucxaclaixucxac` (DOC §6.1) chỉ dùng cho môi trường dev; production đặt qua env, chủ dự án tự chọn. | DOC đưa làm ví dụ, và cấm lưu mật khẩu trong repo. | FR-AUTH-001 |
 | A13 | Kết thúc xới khi còn lượt `BETTING`/`LOCKED` → lượt đó `CANCELLED`, hoàn toàn bộ cược. | DOC không nói; hoàn cược là cách duy nhất giữ số dư đúng. | FR-SESS-007, FR-LEDG-005 |

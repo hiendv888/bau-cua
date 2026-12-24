@@ -174,6 +174,21 @@ stateDiagram-v2
 Không có timeout tự động (không cron trên Vercel Hobby). Lượt treo khi host biến mất được gỡ bằng
 "nhận host" (FR-SESS-009). Pha `ROLLING`/`RESULT` của DOC là animation client (A9).
 
+## 3b. Chủ xới là nhà cái (INPUT 2026-12-24)
+
+- Nhà cái của lượt = chủ xới lúc mở lượt (`game_rounds.banker_player_id`); chủ xới không cược; chuyển quyền thủ công
+  chỉ khi không có lượt mở. Nhận/huỷ cược chỉ khi `bankerWorstLoss(stakes) ≤ số dư chủ xới`
+  (`modules/game/banker.ts`, duyệt 216 kết quả) — settlement không bao giờ làm số dư nhà cái âm.
+- Settlement: `PAYOUT` cho người thắng; `HOST_COLLECT` (+) trước, `HOST_PAYOUT` (−) sau cho nhà cái. Tổng số dư + cược
+  đang chờ = tổng xu khởi tạo (`assertLedgerInvariants`).
+- Tự chuyển chủ xới (`modules/session/host.ts`): `pickNextHost` = nhiều xu nhất, ưu tiên online, bỏ người bị mời ra.
+  Về 0 xu → trong transaction lắc. Quá `HOST_IDLE_SECONDS` từ `game_sessions.host_action_at` → `enforceHostRules` chạy ở
+  `GET /api/sessions/current` và đầu các route host, huỷ lượt mở rồi giao quyền.
+- Nhịp lượt: server từ chối khoá/lắc trước `MIN_BETTING_SECONDS`, mở lượt trước `RESULT_HOLD_SECONDS` sau lắc
+  (`ROUND_TOO_EARLY`); client: rung 3 s → hồi hộp 1,5 s → lật 1 s/viên.
+- Câu trêu (`modules/game/taunts.ts`): server dựng trong snapshot (`round.taunts`), chọn tất định bằng hash (lượt, người).
+- Mời người hết xu ra: `session_players.kicked_at` (CHECK chỉ khi balance = 0); snapshot bỏ người đã bị mời ra.
+
 ## 4. Game engine (`modules/game`)
 
 - Con vật, thứ tự hiển thị chiếu truyền thống: hàng trên `nai`, `bau`, `ga`; hàng dưới `ca`, `cua`, `tom`.
@@ -293,7 +308,8 @@ Origin mà `Sec-Fetch-Site` ≠ `cross-site`; ngược lại 403 `CSRF_REJECTED`
 | GET | `/api/sessions/current` | player | — | `{snapshot \| null, me}` + heartbeat |
 | GET | `/api/sessions` | player | — | `{sessions[]}` (lịch sử) |
 | POST | `/api/sessions` | player | — | `{snapshot}` |
-| POST | `/api/sessions/:id/start` · `/join` · `/end` · `/claim-host` | host · player · host · player | — | `{snapshot}` |
+| POST | `/api/sessions/:id/start` · `/join` · `/end` | host · player · host | — | `{snapshot}` |
+| POST | `/api/sessions/:id/kick` | host | `{playerId}` | `{snapshot}` (mời người 0 xu ra) |
 | POST | `/api/sessions/:id/transfer-host` | host | `{toPlayerId}` | `{snapshot}` |
 | POST | `/api/sessions/:id/rounds` | host | — | `{snapshot}` (mở lượt) |
 | GET | `/api/sessions/:id/rounds` | player | — | `{rounds[]}` |
