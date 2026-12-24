@@ -26,11 +26,20 @@ describe("round view", () => {
   });
   it("lượt chưa SETTLED không lộ dice/results", () => {
     const v = toRoundView(
-      { id: "r", roundNumber: 1, status: "BETTING", dice: [], startedAt: new Date(0), lockedAt: null, settledAt: null },
+      { id: "r", roundNumber: 1, status: "BETTING", bankerPlayerId: "h", dice: [], startedAt: new Date(0), lockedAt: null, settledAt: null },
       bets.map((b) => ({ ...b, status: "PLACED" })),
     );
     expect(v.dice).toBeNull();
     expect(v.results).toBeNull();
     expect(v.stakes.length).toBe(3);
+  });
+});
+
+describe("round view — nhà cái", () => {
+  it("results có dòng nhà cái với net = −(tổng net người cược)", () => {
+    const settledBets = bets.filter((b) => b.status === "WON" || b.status === "LOST");
+    const r = roundResults(settledBets, "host");
+    expect(r.find((x) => x.banker)).toEqual({ playerId: "host", staked: 0, payout: 0, net: -3, banker: true });
+    expect(r.reduce((s, x) => s + x.net, 0)).toBe(0);
   });
 });

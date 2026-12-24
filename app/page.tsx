@@ -123,6 +123,10 @@ export default function LobbyPage() {
                 <Link href={`/tong-ket/${s.session.id}`} className="inline-flex min-h-11 items-center rounded-full bg-gold px-5 font-bold text-ink">
                   🏆 Xem tổng kết
                 </Link>
+              ) : !joined && me?.kicked ? (
+                <Link href="/xoi" className="inline-flex min-h-11 items-center rounded-full border border-gold/50 px-5">
+                  🚪 Bạn đã hết xu — vào xem cổ vũ
+                </Link>
               ) : !joined ? (
                 <Button disabled={busy} onClick={() => act(() => api("POST", `/api/sessions/${s.session.id}/join`), true)}>
                   Vào xới (nhận {s.config.startingBalance} xu)

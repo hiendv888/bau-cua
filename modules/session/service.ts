@@ -1,5 +1,5 @@
 // Implements: FR-SESS-001, FR-SESS-002, FR-SESS-003, FR-SESS-004, FR-SESS-005, FR-SESS-006, FR-SESS-007,
-// FR-SESS-008, FR-SESS-009, R7, R8, R12 — vòng đời xới theo ngày và quyền host.
+// FR-SESS-008, FR-SESS-009, R7, R8, R12 — vòng đời xới theo ngày và quyền chủ xới (= nhà cái, INPUT 2026-12-24).
 import "server-only";
 import type { Db } from "@/lib/db";
 import { isUniqueViolation } from "@/lib/db-errors";
@@ -8,9 +8,16 @@ import { log } from "@/lib/log";
 import { dateOnly, vnDate } from "@/lib/time";
 import { openAccount } from "@/modules/ledger/ledger";
 import { cancelOpenRound } from "@/modules/round/service";
+import { assignHost, pickNextHost, touchHost } from "./host";
 import { assertHost, assertNotFinished, withSessionLock } from "./lock";
 
-export type GameRules = { startingBalance: number; maxBetPerRound: number; hostClaimAfterSeconds: number };
+export type GameRules = {
+  startingBalance: number;
+  maxBetPerRound: number;
+  hostIdleSeconds: number;
+  minBettingSeconds: number;
+  resultHoldSeconds: number;
+};
 
 /** Xới chưa kết thúc gần nhất; không có thì xới hôm nay (giờ VN) dù đã kết thúc; không có nữa → null. */
 export async function getCurrentSessionId(db: Db, now = new Date()): Promise<string | null> {
@@ -63,6 +70,7 @@ export async function startSession(db: Db, actorId: string, sessionId: string) {
     assertHost(s, actorId);
     if (s.status === "ACTIVE") return { result: null, changed: false };
     await tx.gameSession.update({ where: { id: sessionId }, data: { status: "ACTIVE", startedAt: new Date() } });
+    await touchHost(tx, sessionId);
     return { result: null, changed: true };
   });
   if (out.changed) log.info("session.started", { sessionId, playerId: actorId });
@@ -73,6 +81,8 @@ export async function startSession(db: Db, actorId: string, sessionId: string) {
 export async function joinSession(db: Db, actorId: string, sessionId: string, rules: GameRules) {
   const out = await withSessionLock(db, sessionId, async (tx, s) => {
     assertNotFinished(s);
+    const kicked = await tx.sessionPlayer.findFirst({ where: { sessionId, playerId: actorId, kickedAt: { not: null } }, select: { id: true } });
+    if (kicked) throw new AppError("KICKED");
     const acc = await openAccount(tx, { sessionId, playerId: actorId, startingBalance: rules.startingBalance });
     return { result: acc, changed: acc.created };
   });
@@ -100,36 +110,63 @@ export async function transferHost(db: Db, actorId: string, sessionId: string, t
     if (toPlayerId === actorId) throw new AppError("INVALID_TARGET");
     const target = await tx.sessionPlayer.findUnique({
       where: { sessionId_playerId: { sessionId, playerId: toPlayerId } },
-      select: { id: true },
+      select: { id: true, kickedAt: true },
     });
-    if (!target) throw new AppError("TARGET_NOT_JOINED");
-    await tx.gameSession.update({ where: { id: sessionId }, data: { hostPlayerId: toPlayerId } });
-    await tx.hostTransfer.create({ data: { sessionId, fromPlayerId: actorId, toPlayerId, reason: "TRANSFER" } });
+    if (!target || target.kickedAt) throw new AppError("TARGET_NOT_JOINED");
+    // Đổi nhà cái giữa lượt sẽ đổi người chịu cược đã nhận → chỉ đổi khi không có lượt đang mở.
+    const open = await tx.gameRound.findFirst({ where: { sessionId, status: { in: ["BETTING", "LOCKED"] } }, select: { id: true } });
+    if (open) throw new AppError("ROUND_IN_PROGRESS");
+    await assignHost(tx, sessionId, actorId, toPlayerId, "TRANSFER");
     return { result: null, changed: true };
   });
   log.info("host.transferred", { sessionId, playerId: actorId, reason: "TRANSFER" });
   return { sessionId, version: out.version };
 }
 
-/** Player đã join nhận quyền host khi host offline quá ngưỡng (FR-SESS-009, A10). */
-export async function claimHost(db: Db, actorId: string, sessionId: string, rules: GameRules, now = new Date()) {
+/**
+ * Chủ xới không thao tác quá `hostIdleSeconds` (mở lượt, khoá, lắc, start) → quyền chủ xới tự chuyển cho người nhiều xu
+ * nhất (FR-SESS-009). Lượt đang mở bị huỷ + hoàn cược: chủ xới mới không gánh cược mình chưa nhận. Không có xu theo
+ * cron (Vercel Hobby) — gọi mỗi lần client lấy snapshot và trước lệnh của chủ xới. Trả `true` nếu đã đổi.
+ */
+export async function enforceHostRules(db: Db, sessionId: string, rules: GameRules, now = new Date()): Promise<boolean> {
+  const s = await db.gameSession.findUnique({ where: { id: sessionId }, select: { status: true, hostActionAt: true } });
+  if (!s || s.status === "FINISHED" || now.getTime() - s.hostActionAt.getTime() <= rules.hostIdleSeconds * 1000) return false;
+  const out = await withSessionLock(db, sessionId, async (tx, locked) => {
+    const fresh = await tx.gameSession.findUniqueOrThrow({ where: { id: sessionId }, select: { hostActionAt: true } });
+    if (locked.status === "FINISHED" || now.getTime() - fresh.hostActionAt.getTime() <= rules.hostIdleSeconds * 1000) {
+      return { result: null as string | null, changed: false };
+    }
+    const next = await pickNextHost(tx, sessionId, locked.hostPlayerId, { minBalance: 1, now });
+    if (!next) {
+      // Không ai khác nhận được: giữ chủ xới, tính lại hạn để không khoá xới liên tục.
+      await touchHost(tx, sessionId, now);
+      return { result: null, changed: true };
+    }
+    await cancelOpenRound(tx, sessionId);
+    await assignHost(tx, sessionId, locked.hostPlayerId, next, "IDLE", now);
+    return { result: next, changed: true };
+  });
+  if (out.result) log.info("host.idle_handover", { sessionId, playerId: out.result, reason: "IDLE" });
+  return out.changed;
+}
+
+/** Chủ xới mời một thành viên đã hết xu (0 xu, không còn cược chờ) ra khỏi xới (FR-SESS-012). */
+export async function kickPlayer(db: Db, actorId: string, sessionId: string, targetId: string) {
   const out = await withSessionLock(db, sessionId, async (tx, s) => {
     assertNotFinished(s);
-    const me = await tx.sessionPlayer.findUnique({
-      where: { sessionId_playerId: { sessionId, playerId: actorId } },
-      select: { id: true },
+    assertHost(s, actorId);
+    if (targetId === actorId) throw new AppError("INVALID_TARGET");
+    const target = await tx.sessionPlayer.findUnique({
+      where: { sessionId_playerId: { sessionId, playerId: targetId } },
+      select: { id: true, balance: true, kickedAt: true },
     });
-    if (!me) throw new AppError("NOT_JOINED");
-    if (s.hostPlayerId === actorId) throw new AppError("ALREADY_HOST");
-    const host = await tx.player.findUnique({ where: { id: s.hostPlayerId }, select: { lastSeenAt: true } });
-    const offlineMs = host?.lastSeenAt ? now.getTime() - host.lastSeenAt.getTime() : Number.POSITIVE_INFINITY;
-    if (offlineMs < rules.hostClaimAfterSeconds * 1000) throw new AppError("HOST_ONLINE");
-    await tx.gameSession.update({ where: { id: sessionId }, data: { hostPlayerId: actorId } });
-    await tx.hostTransfer.create({
-      data: { sessionId, fromPlayerId: s.hostPlayerId, toPlayerId: actorId, reason: "CLAIM" },
-    });
+    if (!target || target.kickedAt) throw new AppError("TARGET_NOT_JOINED");
+    const pending = await tx.bet.count({ where: { sessionPlayerId: target.id, status: "PLACED" } });
+    if (target.balance !== 0 || pending > 0) throw new AppError("TARGET_HAS_COINS");
+    // Chỉ ghi cột kicked_at (không đụng balance — R3); SQL tường minh tên cột để boundary scan R3 vẫn chặt.
+    await tx.$executeRaw`UPDATE "session_players" SET "kicked_at" = now() WHERE "id" = ${target.id}::uuid`;
     return { result: null, changed: true };
   });
-  log.info("host.claimed", { sessionId, playerId: actorId, reason: "CLAIM" });
+  log.info("session.kicked", { sessionId, playerId: targetId, reason: "ZERO_BALANCE" });
   return { sessionId, version: out.version };
 }

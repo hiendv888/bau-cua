@@ -46,6 +46,22 @@ export const rollRound = (s: Seat, roundId: string) => call(roll, "POST", "/x", 
 export const balanceOf = (snapshot: { players: { playerId: string; balance: number }[] }, playerId: string) =>
   snapshot.players.find((p) => p.playerId === playerId)?.balance;
 
+/** Chạy `fn` với vài biến env khác (config đọc lại), khôi phục sau. */
+export async function withEnv<T>(vars: Record<string, string>, fn: () => Promise<T>): Promise<T> {
+  const prev = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, vars);
+  resetConfigCache();
+  try {
+    return await fn();
+  } finally {
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    resetConfigCache();
+  }
+}
+
 /** Chạy `fn` với số dư khởi tạo khác (chỉ ảnh hưởng xới/join tạo trong `fn`). */
 export async function withStartingBalance<T>(n: number, fn: () => Promise<T>): Promise<T> {
   const prev = process.env.STARTING_BALANCE;

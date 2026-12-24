@@ -5,6 +5,7 @@ import type { Db } from "@/lib/db";
 import { formatDateOnly } from "@/lib/time";
 import type { Animal } from "@/modules/game/animals";
 import { CHIP_VALUES } from "@/modules/game/chips";
+import { roundTaunts } from "@/modules/game/taunts";
 import { toRoundView, type RoundView } from "@/modules/round/view";
 
 export const ONLINE_WINDOW_SECONDS = 45;
@@ -28,6 +29,8 @@ export type TableSnapshot = {
     gameDate: string;
     status: "WAITING" | "ACTIVE" | "FINISHED";
     hostPlayerId: string;
+    /** Quá mốc này mà chủ xới chưa thao tác → quyền chủ xới tự chuyển (FR-SESS-009). */
+    hostDeadlineAt: string;
     startedAt: string | null;
     endedAt: string | null;
     roundsPlayed: number;
@@ -36,7 +39,9 @@ export type TableSnapshot = {
     chips: number[];
     maxBetPerRound: number;
     startingBalance: number;
-    hostClaimAfterSeconds: number;
+    hostIdleSeconds: number;
+    minBettingSeconds: number;
+    resultHoldSeconds: number;
     onlineWindowSeconds: number;
   };
   players: SnapshotPlayer[];
@@ -46,7 +51,29 @@ export type TableSnapshot = {
   recentRounds: { number: number; dice: Animal[] }[];
 };
 
-export type SnapshotRules = { maxBetPerRound: number; startingBalance: number; hostClaimAfterSeconds: number };
+export type SnapshotRules = {
+  maxBetPerRound: number;
+  startingBalance: number;
+  hostIdleSeconds: number;
+  minBettingSeconds: number;
+  resultHoldSeconds: number;
+};
+
+/** Gắn câu trêu cho lượt đã lắc (server dựng một lần, cả bàn thấy giống nhau — FR-UI-014). */
+function withTaunts(view: RoundView, players: { playerId: string; nickname: string; balance: number }[]): RoundView {
+  if (view.status !== "SETTLED" || !view.dice || !view.results) return view;
+  return {
+    ...view,
+    taunts: roundTaunts({
+      roundId: view.id,
+      dice: view.dice,
+      bankerPlayerId: view.bankerPlayerId,
+      results: view.results,
+      stakes: view.stakes,
+      players,
+    }),
+  };
+}
 
 export async function buildSnapshot(db: Db, sessionId: string, rules: SnapshotRules): Promise<TableSnapshot | null> {
   return db.$transaction(
@@ -55,6 +82,7 @@ export async function buildSnapshot(db: Db, sessionId: string, rules: SnapshotRu
         where: { id: sessionId },
         include: {
           players: {
+            where: { kickedAt: null },
             orderBy: { joinedAt: "asc" },
             include: { player: { select: { nickname: true, avatar: true, lastSeenAt: true } } },
           },
@@ -83,6 +111,7 @@ export async function buildSnapshot(db: Db, sessionId: string, rules: SnapshotRu
           gameDate: formatDateOnly(s.gameDate),
           status: s.status,
           hostPlayerId: s.hostPlayerId,
+          hostDeadlineAt: new Date(s.hostActionAt.getTime() + rules.hostIdleSeconds * 1000).toISOString(),
           startedAt: s.startedAt?.toISOString() ?? null,
           endedAt: s.endedAt?.toISOString() ?? null,
           roundsPlayed,
@@ -91,7 +120,9 @@ export async function buildSnapshot(db: Db, sessionId: string, rules: SnapshotRu
           chips: [...CHIP_VALUES],
           maxBetPerRound: rules.maxBetPerRound,
           startingBalance: rules.startingBalance,
-          hostClaimAfterSeconds: rules.hostClaimAfterSeconds,
+          hostIdleSeconds: rules.hostIdleSeconds,
+          minBettingSeconds: rules.minBettingSeconds,
+          resultHoldSeconds: rules.resultHoldSeconds,
           onlineWindowSeconds: ONLINE_WINDOW_SECONDS,
         },
         players: s.players.map((sp) => ({
@@ -111,12 +142,13 @@ export async function buildSnapshot(db: Db, sessionId: string, rules: SnapshotRu
               a.joinedAt.getTime() - b.joinedAt.getTime(),
           )
           .map((sp) => sp.playerId),
-        round: current
-          ? toRoundView(
-              { ...current, dice: current.dice as Animal[] },
-              current.bets.map((b) => ({ ...b, animal: b.animal as Animal })),
-            )
-          : null,
+        round: current ? withTaunts(
+          toRoundView(
+            { ...current, dice: current.dice as Animal[] },
+            current.bets.map((b) => ({ ...b, animal: b.animal as Animal })),
+          ),
+          s.players.map((sp) => ({ playerId: sp.playerId, nickname: sp.player.nickname, balance: sp.balance })),
+        ) : null,
         recentRounds: recent.map((r) => ({ number: r.roundNumber, dice: r.dice as Animal[] })),
       } satisfies TableSnapshot;
     },

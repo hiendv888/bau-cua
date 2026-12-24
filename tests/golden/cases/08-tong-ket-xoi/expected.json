@@ -42,8 +42,7 @@
   "totals": {
     "players": 3,
     "totalStarting": 300,
-    "totalCurrent": 311,
-    "houseNet": -11
+    "totalCurrent": 311
   },
   "_why": "Tính tay theo A15: a +20/+5/−5/+2, b +5/+2/+3/−1, c −10/−10/−5/+5. Thần may mắn: a và b cùng 0.75 → a join trước."
 }

@@ -1,9 +1,11 @@
-// Implements: FR-LEDG-003, FR-STAT-003, FR-STAT-004, BR-LEDG-001, A15 — golden luật trả thưởng + tổng kết.
+// Implements: FR-LEDG-003, FR-LEDG-007, FR-STAT-003, FR-STAT-004, BR-LEDG-001, A15 — golden luật trả thưởng (chủ xới
+// làm cái: bankerNet = −tổng net người cược, khớp bankerNet() thuần) + tổng kết.
 // Mỗi case: tests/golden/cases/<case>/{input,expected}.json. Thuần, không DB, không mạng.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Animal } from "@/modules/game/animals";
+import { bankerNet } from "@/modules/game/banker";
 import { settleBets } from "@/modules/game/payout";
 import { assignTitles, computePlayerStats, computeTotals } from "@/modules/stats/compute";
 
@@ -33,7 +35,10 @@ describe("golden payout", () => {
         });
         expect(net).toEqual(expected.net);
         expect(balances).toEqual(expected.balances);
-        expect(-Object.values(net).reduce((s, n) => s + n, 0)).toBe(expected.houseNet);
+        expect(-Object.values(net).reduce((s, n) => s + n, 0)).toBe(expected.bankerNet);
+        const stakes: Partial<Record<Animal, number>> = {};
+        for (const b of bets) stakes[b.animal] = (stakes[b.animal] ?? 0) + b.amount;
+        expect(bankerNet(stakes, input.dice)).toBe(expected.bankerNet);
       });
     }
 

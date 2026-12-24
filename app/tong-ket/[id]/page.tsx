@@ -12,7 +12,13 @@ import { Disclaimer } from "@/components/ui/disclaimer";
 import type { PlayerStats } from "@/modules/stats/compute";
 import type { SessionSummary } from "@/modules/stats/service";
 
-const REASON: Record<string, string> = { CREATE: "mở xới", TRANSFER: "được chuyển quyền", CLAIM: "nhận quyền (chủ cũ vắng)" };
+const REASON: Record<string, string> = {
+  CREATE: "mở xới",
+  TRANSFER: "được chuyển quyền",
+  CLAIM: "nhận quyền (chủ cũ vắng)",
+  IDLE: "tự nhận quyền (chủ cũ quá 2 phút không thao tác)",
+  ZERO_BALANCE: "tự nhận quyền (chủ cũ hết xu)",
+};
 
 function Podium({ podium }: { podium: PlayerStats[] }) {
   const order = [podium[1], podium[0], podium[2]];
@@ -100,13 +106,14 @@ export default function SummaryPage() {
 
       <section className="mt-6 overflow-x-auto" role="region" aria-label="Bảng xếp hạng" tabIndex={0}>
         <h2 className="text-lg font-bold text-gold-soft">Bảng xếp hạng</h2>
-        <table className="mt-2 w-full min-w-[560px] text-sm">
+        <table className="mt-2 w-full min-w-[620px] text-sm">
           <thead className="text-left text-xs text-cream/70">
             <tr>
               <th className="py-2 pl-2">#</th>
               <th>Người chơi</th>
               <th className="text-right">Lãi/lỗ</th>
               <th className="text-right">Số dư</th>
+              <th className="text-right">Làm cái</th>
               <th className="text-right">Tổng cược</th>
               <th className="text-right">Lượt</th>
               <th className="text-right">Tỉ lệ thắng</th>
@@ -122,6 +129,9 @@ export default function SummaryPage() {
                 </td>
                 <td className={`text-right font-extrabold ${p.net > 0 ? "text-win" : p.net < 0 ? "text-lose" : ""}`}>{signed(p.net)}</td>
                 <td className="text-right tabular-nums">{p.balance}</td>
+                <td className={`text-right tabular-nums ${(p.bankerNet ?? 0) > 0 ? "text-win" : (p.bankerNet ?? 0) < 0 ? "text-lose" : "text-cream/50"}`}>
+                  {p.bankerNet ? signed(p.bankerNet) : "—"}
+                </td>
                 <td className="text-right tabular-nums">{p.totalBet}</td>
                 <td className="text-right tabular-nums">{p.rounds}</td>
                 <td className="text-right tabular-nums">{p.rounds ? `${Math.round(p.winRate * 100)}%` : "—"}</td>
@@ -132,7 +142,7 @@ export default function SummaryPage() {
         </table>
       </section>
 
-      <section className="mt-6 grid grid-cols-3 gap-3 text-center">
+      <section className="mt-6 grid grid-cols-2 gap-3 text-center">
         <div className="rounded-2xl bg-black/30 p-3">
           <p className="text-xs text-cream/70">Tổng xu khởi tạo</p>
           <p className="text-xl font-extrabold">{t.totalStarting}</p>
@@ -141,12 +151,8 @@ export default function SummaryPage() {
           <p className="text-xs text-cream/70">Tổng xu hiện tại</p>
           <p className="text-xl font-extrabold">{t.totalCurrent}</p>
         </div>
-        <div className="rounded-2xl bg-black/30 p-3">
-          <p className="text-xs text-cream/70">Nhà cái 🏦</p>
-          <p className={`text-xl font-extrabold ${t.houseNet > 0 ? "text-win" : t.houseNet < 0 ? "text-lose" : ""}`}>{signed(t.houseNet)}</p>
-        </div>
       </section>
-      <p className="mt-2 text-xs text-cream/60">Tổng xu hiện tại + lãi/lỗ nhà cái = tổng xu khởi tạo.</p>
+      <p className="mt-2 text-xs text-cream/60">Chủ xới làm cái bằng xu của mình nên xu chỉ đổi tay — tổng luôn giữ nguyên.</p>
 
       {summary.hostTransfers.length > 0 && (
         <section className="mt-6">

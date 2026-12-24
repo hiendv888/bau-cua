@@ -11,19 +11,22 @@ export async function assertLedgerInvariants(sessionId: string): Promise<void> {
     expect(r.balance).toBeGreaterThanOrEqual(0);
     expect(Number(r.ledger ?? 0)).toBe(r.balance);
   }
-  // (c) khi không còn cược PLACED: tổng net người chơi = tổng (payout − amount) của cược đã settlement.
-  const open = await db().bet.count({ where: { round: { sessionId }, status: "PLACED" } });
-  if (open === 0) {
-    const [agg] = await db().$queryRaw<{ net: bigint | null; bets: bigint | null }[]>`
-      SELECT (SELECT SUM(sp."balance" - sp."starting_balance") FROM "session_players" sp WHERE sp."session_id" = ${sessionId}::uuid) AS net,
-             (SELECT SUM(COALESCE(b."payout", 0) - b."amount") FROM "bets" b JOIN "game_rounds" r ON r."id" = b."round_id"
-                WHERE r."session_id" = ${sessionId}::uuid AND b."status" IN ('WON', 'LOST')) AS bets`;
-    expect(Number(agg.net ?? 0)).toBe(Number(agg.bets ?? 0));
-  }
-  // (d) mỗi cược WON có đúng một PAYOUT bằng payout của cược.
+  // (c) Bảo toàn xu (chủ xới làm cái): tổng số dư + tổng cược đang chờ = tổng xu khởi tạo.
+  const [agg] = await db().$queryRaw<{ bal: bigint | null; start: bigint | null; pending: bigint | null }[]>`
+    SELECT (SELECT SUM(sp."balance") FROM "session_players" sp WHERE sp."session_id" = ${sessionId}::uuid) AS bal,
+           (SELECT SUM(sp."starting_balance") FROM "session_players" sp WHERE sp."session_id" = ${sessionId}::uuid) AS start,
+           (SELECT SUM(b."amount") FROM "bets" b JOIN "game_rounds" r ON r."id" = b."round_id"
+              WHERE r."session_id" = ${sessionId}::uuid AND b."status" = 'PLACED') AS pending`;
+  expect(Number(agg.bal ?? 0) + Number(agg.pending ?? 0)).toBe(Number(agg.start ?? 0));
+  // (d) Mỗi cược WON: đúng một PAYOUT (= payout) cho người chơi + một HOST_PAYOUT (= −(payout − amount)) cho nhà cái;
+  // mỗi cược LOST: đúng một HOST_COLLECT (= amount).
   const bad = await db().$queryRaw<{ id: string }[]>`
     SELECT b."id" FROM "bets" b JOIN "game_rounds" r ON r."id" = b."round_id"
-    WHERE r."session_id" = ${sessionId}::uuid AND b."status" = 'WON'
-      AND (SELECT COUNT(*) FROM "coin_transactions" ct WHERE ct."bet_id" = b."id" AND ct."type" = 'PAYOUT' AND ct."amount" = b."payout") <> 1`;
+    WHERE r."session_id" = ${sessionId}::uuid AND (
+      (b."status" = 'WON' AND (
+        (SELECT COUNT(*) FROM "coin_transactions" ct WHERE ct."bet_id" = b."id" AND ct."type" = 'PAYOUT' AND ct."amount" = b."payout") <> 1 OR
+        (SELECT COUNT(*) FROM "coin_transactions" ct WHERE ct."bet_id" = b."id" AND ct."type" = 'HOST_PAYOUT' AND ct."amount" = -(b."payout" - b."amount")) <> 1))
+      OR (b."status" = 'LOST' AND
+        (SELECT COUNT(*) FROM "coin_transactions" ct WHERE ct."bet_id" = b."id" AND ct."type" = 'HOST_COLLECT' AND ct."amount" = b."amount") <> 1))`;
   expect(bad).toEqual([]);
 }

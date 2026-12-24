@@ -28,6 +28,11 @@ export async function loadSnapshot(db: Db, sessionId: string): Promise<TableSnap
   return buildSnapshot(db, sessionId, getConfig().game);
 }
 
+/** Phát snapshot cho mọi client của xới (không chặn response). */
+export function publishSnapshot(snapshot: TableSnapshot): void {
+  schedulePublish(snapshot);
+}
+
 function schedulePublish(snapshot: TableSnapshot): void {
   const publisher = getPublisher();
   if (!publisher.enabled) return;

@@ -30,7 +30,7 @@ describe("stats compute", () => {
     expect(by).toEqual({ king: "a", shark: "a", tycoon: "a", sponsor: "b", offering: "a" });
     expect(by.lucky).toBeUndefined(); // chưa ai đủ 3 lượt
   });
-  it("nhà cái = −(tổng net người chơi)", () => {
-    expect(computeTotals(players)).toEqual({ players: 3, totalStarting: 300, totalCurrent: 310, houseNet: -10 });
+  it("tổng xu khởi tạo / hiện tại", () => {
+    expect(computeTotals(players)).toEqual({ players: 3, totalStarting: 300, totalCurrent: 310 });
   });
 });

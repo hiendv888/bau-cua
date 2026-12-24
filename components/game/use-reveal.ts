@@ -1,11 +1,11 @@
 "use client";
-// Implements: FR-UI-006 — trình tự lắc phía client khi thấy lượt chuyển sang SETTLED: rung bát → lật lần lượt 3 viên →
-// kết quả. Trong lúc diễn, số dư hiển thị giữ giá trị trước lắc (chỉ trì hoãn hiển thị, không tự tính — R2).
+// Implements: FR-UI-006 — trình tự lắc phía client khi thấy lượt chuyển sang SETTLED: rung bát → hồi hộp "mở bát" →
+// lật chậm lần lượt 3 viên → kết quả + câu trêu. Nhịp chậm có chủ đích (INPUT 2026-12-24 "chậm lại mỗi lượt"). Trong lúc diễn, số dư hiển thị giữ giá trị trước lắc (chỉ trì hoãn hiển thị, không tự tính — R2).
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { SnapshotPlayer, TableSnapshot } from "@/modules/realtime/snapshot";
 import { justSettled } from "./snapshot-store";
 
-export type RevealPhase = "shaking" | "revealing" | "done";
+export type RevealPhase = "shaking" | "suspense" | "revealing" | "done";
 export type RevealState = {
   phase: RevealPhase;
   revealed: number;
@@ -17,8 +17,11 @@ export type RevealState = {
   token: string;
 };
 
-export const SHAKE_MS = 1400;
-export const FLIP_MS = 450;
+export const SHAKE_MS = 3000;
+export const SUSPENSE_MS = 1500;
+export const FLIP_MS = 1000;
+/** Tổng thời gian trình diễn một lượt (≈ 7,8 s). */
+export const REVEAL_TOTAL_MS = SHAKE_MS + SUSPENSE_MS + 3 * FLIP_MS + 300;
 
 const DONE: RevealState = { phase: "done", revealed: 3, roundId: null, frozenPlayers: null, celebratedRoundId: null, token: "" };
 
@@ -57,14 +60,13 @@ export function useReveal(snapshot: TableSnapshot | null, reducedMotion: boolean
     if (!token) return;
     const step = (fn: (s: RevealState) => RevealState) => () =>
       setState((s) => (s.token === token && s.phase !== "done" ? fn(s) : s));
+    const t0 = SHAKE_MS + SUSPENSE_MS;
     const timers = [
-      setTimeout(step((s) => ({ ...s, phase: "revealing", revealed: 1 })), SHAKE_MS),
-      setTimeout(step((s) => ({ ...s, revealed: 2 })), SHAKE_MS + FLIP_MS),
-      setTimeout(step((s) => ({ ...s, revealed: 3 })), SHAKE_MS + 2 * FLIP_MS),
-      setTimeout(
-        step((s) => ({ ...s, phase: "done", frozenPlayers: null, celebratedRoundId: s.roundId })),
-        SHAKE_MS + 3 * FLIP_MS + 250,
-      ),
+      setTimeout(step((s) => ({ ...s, phase: "suspense" })), SHAKE_MS),
+      setTimeout(step((s) => ({ ...s, phase: "revealing", revealed: 1 })), t0),
+      setTimeout(step((s) => ({ ...s, revealed: 2 })), t0 + FLIP_MS),
+      setTimeout(step((s) => ({ ...s, revealed: 3 })), t0 + 2 * FLIP_MS),
+      setTimeout(step((s) => ({ ...s, phase: "done", frozenPlayers: null, celebratedRoundId: s.roundId })), REVEAL_TOTAL_MS),
     ];
     return () => timers.forEach(clearTimeout);
   }, [token]);

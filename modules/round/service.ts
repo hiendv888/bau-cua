@@ -10,6 +10,8 @@ import { rollDice } from "@/modules/game/dice";
 import { settleBets } from "@/modules/game/payout";
 import { cryptoRandom, type RandomSource } from "@/modules/game/random";
 import { applyEntries, type LedgerEntry, type Tx } from "@/modules/ledger/ledger";
+import { assignHost, pickNextHost, touchHost } from "@/modules/session/host";
+import type { GameRules } from "@/modules/session/service";
 import { assertHost, assertNotFinished, withSessionLock } from "@/modules/session/lock";
 import { toRoundView, type RoundView } from "./view";
 
@@ -22,18 +24,31 @@ async function sessionOfRound(db: Db, roundId: string): Promise<string> {
 }
 
 /** Host mở lượt mới trong xới ACTIVE không có lượt đang mở. */
-export async function startRound(db: Db, actorId: string, sessionId: string) {
+export type Pacing = Pick<GameRules, "minBettingSeconds" | "resultHoldSeconds">;
+const NO_PACING: Pacing = { minBettingSeconds: 0, resultHoldSeconds: 0 };
+
+function tooEarly(since: Date, seconds: number, now: Date): void {
+  const waitMs = since.getTime() + seconds * 1000 - now.getTime();
+  if (waitMs > 0) throw new AppError("ROUND_TOO_EARLY", { retryAfterSec: Math.ceil(waitMs / 1000) });
+}
+
+export async function startRound(db: Db, actorId: string, sessionId: string, pacing: Pacing = NO_PACING, now = new Date()) {
   const out = await withSessionLock(db, sessionId, async (tx, s) => {
     assertNotFinished(s);
     assertHost(s, actorId);
     if (s.status !== "ACTIVE") throw new AppError("SESSION_NOT_ACTIVE");
     const open = await tx.gameRound.findFirst({ where: { sessionId, status: { in: OPEN } }, select: { id: true } });
     if (open) throw new AppError("ROUND_IN_PROGRESS");
+    // Giữ kết quả lượt trước trên màn hình đủ lâu cho cả bàn xem (nhịp chậm — INPUT 2026-12-24).
+    const prev = await tx.gameRound.findFirst({ where: { sessionId, status: "SETTLED" }, orderBy: { roundNumber: "desc" }, select: { settledAt: true } });
+    if (prev?.settledAt) tooEarly(prev.settledAt, pacing.resultHoldSeconds, now);
     const last = await tx.gameRound.aggregate({ where: { sessionId }, _max: { roundNumber: true } });
+    // Nhà cái của lượt = chủ xới lúc mở lượt (FR-LEDG-007).
     const round = await tx.gameRound.create({
-      data: { sessionId, roundNumber: (last._max.roundNumber ?? 0) + 1, startedById: actorId },
+      data: { sessionId, roundNumber: (last._max.roundNumber ?? 0) + 1, startedById: actorId, bankerPlayerId: actorId },
       select: { id: true, roundNumber: true },
     });
+    await touchHost(tx, sessionId);
     return { result: round, changed: true };
   });
   log.info("round.started", { sessionId, roundId: out.result.id, playerId: actorId, count: out.result.roundNumber });
@@ -41,15 +56,17 @@ export async function startRound(db: Db, actorId: string, sessionId: string) {
 }
 
 /** BETTING → LOCKED; khoá lại lượt đã LOCKED là no-op. */
-export async function lockRound(db: Db, actorId: string, roundId: string) {
+export async function lockRound(db: Db, actorId: string, roundId: string, pacing: Pacing = NO_PACING, now = new Date()) {
   const sessionId = await sessionOfRound(db, roundId);
   const out = await withSessionLock(db, sessionId, async (tx, s) => {
     assertNotFinished(s);
     assertHost(s, actorId);
-    const r = await tx.gameRound.findUniqueOrThrow({ where: { id: roundId }, select: { status: true } });
+    const r = await tx.gameRound.findUniqueOrThrow({ where: { id: roundId }, select: { status: true, startedAt: true } });
     if (r.status === "LOCKED") return { result: null, changed: false };
     if (r.status !== "BETTING") throw new AppError("ROUND_NOT_OPEN");
+    tooEarly(r.startedAt, pacing.minBettingSeconds, now);
     await tx.gameRound.update({ where: { id: roundId }, data: { status: "LOCKED", lockedAt: new Date() } });
+    await touchHost(tx, sessionId);
     return { result: null, changed: true };
   });
   if (out.changed) log.info("round.locked", { sessionId, roundId, playerId: actorId });
@@ -60,14 +77,25 @@ export async function lockRound(db: Db, actorId: string, roundId: string) {
  * Lắc: sinh 3 mặt bằng CSPRNG, lưu vào lượt và trả thưởng trong CÙNG transaction (A9). Lượt đã SETTLED → trả
  * kết quả cũ, không sinh lại, không trả thưởng lần hai (R5). `rng` chỉ thay được trong test.
  */
-export async function rollRound(db: Db, actorId: string, roundId: string, rng: RandomSource = cryptoRandom) {
+export async function rollRound(
+  db: Db,
+  actorId: string,
+  roundId: string,
+  rng: RandomSource = cryptoRandom,
+  pacing: Pacing = NO_PACING,
+  clock = new Date(),
+) {
   const sessionId = await sessionOfRound(db, roundId);
   const out = await withSessionLock(db, sessionId, async (tx, s) => {
     assertNotFinished(s);
     assertHost(s, actorId);
-    const r = await tx.gameRound.findUniqueOrThrow({ where: { id: roundId }, select: { status: true, dice: true } });
+    const r = await tx.gameRound.findUniqueOrThrow({
+      where: { id: roundId },
+      select: { status: true, dice: true, bankerPlayerId: true, startedAt: true },
+    });
     if (r.status === "SETTLED") return { result: { dice: r.dice as Animal[], alreadySettled: true }, changed: false };
     if (r.status !== "BETTING" && r.status !== "LOCKED") throw new AppError("ROUND_NOT_OPEN");
+    tooEarly(r.startedAt, pacing.minBettingSeconds, clock);
 
     const dice = rollDice(rng);
     const now = new Date();
@@ -76,14 +104,36 @@ export async function rollRound(db: Db, actorId: string, roundId: string, rng: R
         "locked_at" = COALESCE("locked_at", ${now}), "settled_at" = ${now}
       WHERE "id" = ${roundId}::uuid AND "status" IN ('BETTING', 'LOCKED')`;
     if (updated !== 1) throw new Error("round: conditional settle failed");
-    await settleRoundBets(tx, roundId, dice, now);
+    await settleRoundBets(tx, sessionId, roundId, r.bankerPlayerId, dice, now);
+    await touchHost(tx, sessionId, now);
+    // Chủ xới hết xu → quyền chủ xới tự chuyển cho người nhiều xu nhất (FR-SESS-010).
+    const banker = await tx.sessionPlayer.findUniqueOrThrow({
+      where: { sessionId_playerId: { sessionId, playerId: r.bankerPlayerId } },
+      select: { balance: true },
+    });
+    if (banker.balance === 0) {
+      const next = await pickNextHost(tx, sessionId, r.bankerPlayerId, { minBalance: 1, now });
+      if (next) await assignHost(tx, sessionId, r.bankerPlayerId, next, "ZERO_BALANCE", now);
+    }
     return { result: { dice: [...dice] as Animal[], alreadySettled: false }, changed: true };
   });
   if (out.changed) log.info("round.rolled", { sessionId, roundId, playerId: actorId, result: out.result.dice.join("-") });
   return { sessionId, roundId, version: out.version, ...out.result };
 }
 
-async function settleRoundBets(tx: Tx, roundId: string, dice: readonly Animal[], now: Date): Promise<void> {
+/**
+ * Settlement với chủ xới làm cái (INPUT 2026-12-24): cược thắng → người chơi nhận lại cược + cược × m (PAYOUT), chủ xới
+ * trả cược × m (HOST_PAYOUT); cược thua → chủ xới ăn cược (HOST_COLLECT). Tổng xu của xới được bảo toàn. Bút toán của
+ * chủ xới: ăn trước, trả sau — số dư trung gian không xuống dưới số dư cuối (đã ≥ 0 nhờ kiểm khả năng trả lúc nhận cược).
+ */
+async function settleRoundBets(
+  tx: Tx,
+  sessionId: string,
+  roundId: string,
+  bankerPlayerId: string,
+  dice: readonly Animal[],
+  now: Date,
+): Promise<void> {
   const bets = await tx.bet.findMany({
     where: { roundId, status: "PLACED" },
     select: { id: true, animal: true, amount: true, sessionPlayerId: true },
@@ -101,17 +151,24 @@ async function settleRoundBets(tx: Tx, roundId: string, dice: readonly Animal[],
     UPDATE "bets" AS b SET "status" = v.status, "match_count" = v.match_count, "payout" = v.payout, "resolved_at" = ${now}
     FROM (VALUES ${values}) AS v(id, status, match_count, payout)
     WHERE b."id" = v.id AND b."status" = 'PLACED'`;
+  const banker = await tx.sessionPlayer.findUniqueOrThrow({
+    where: { sessionId_playerId: { sessionId, playerId: bankerPlayerId } },
+    select: { id: true },
+  });
   const byId = new Map(bets.map((b) => [b.id, b]));
-  const entries: LedgerEntry[] = settled
-    .filter((x) => x.payout > 0)
-    .map((x) => ({
-      sessionPlayerId: (byId.get(x.betId) as (typeof bets)[number]).sessionPlayerId,
-      type: "PAYOUT",
-      amount: x.payout,
-      roundId,
-      betId: x.betId,
-    }));
-  await applyEntries(tx, entries);
+  const playerPayouts: LedgerEntry[] = [];
+  const bankerCollects: LedgerEntry[] = [];
+  const bankerPayouts: LedgerEntry[] = [];
+  for (const x of settled) {
+    const bet = byId.get(x.betId) as (typeof bets)[number];
+    if (x.status === "WON") {
+      playerPayouts.push({ sessionPlayerId: bet.sessionPlayerId, type: "PAYOUT", amount: x.payout, roundId, betId: x.betId });
+      bankerPayouts.push({ sessionPlayerId: banker.id, type: "HOST_PAYOUT", amount: -(x.payout - bet.amount), roundId, betId: x.betId });
+    } else {
+      bankerCollects.push({ sessionPlayerId: banker.id, type: "HOST_COLLECT", amount: bet.amount, roundId, betId: x.betId });
+    }
+  }
+  await applyEntries(tx, [...playerPayouts, ...bankerCollects, ...bankerPayouts]);
 }
 
 /**

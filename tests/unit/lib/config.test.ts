@@ -12,7 +12,13 @@ const jwt = (role: string) => `h.${Buffer.from(JSON.stringify({ role })).toStrin
 
 describe("config", () => {
   it("parse giá trị mặc định luật game", () => {
-    expect(parseConfig(env(base)).game).toEqual({ startingBalance: 100, maxBetPerRound: 30, hostClaimAfterSeconds: 300 });
+    expect(parseConfig(env(base)).game).toEqual({
+      startingBalance: 100,
+      maxBetPerRound: 30,
+      hostIdleSeconds: 120,
+      minBettingSeconds: 10,
+      resultHoldSeconds: 12,
+    });
   });
   it("thiếu biến → ConfigError liệt kê tên, không lộ giá trị", () => {
     try {

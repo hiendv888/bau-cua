@@ -47,12 +47,20 @@ enum LedgerType {
   BET_CANCEL
   PAYOUT
   REFUND
+  /// Chủ xới ăn cược thua (+).
+  HOST_COLLECT
+  /// Chủ xới trả phần thưởng cho người thắng (−).
+  HOST_PAYOUT
 }
 
 enum HostTransferReason {
   CREATE
   TRANSFER
   CLAIM
+  /// Chủ xới không thao tác quá hạn.
+  IDLE
+  /// Chủ xới về 0 xu.
+  ZERO_BALANCE
 }
 
 model Player {
@@ -73,6 +81,7 @@ model Player {
   bets             Bet[]
   transfersFrom    HostTransfer[]  @relation("TransferFrom")
   transfersTo      HostTransfer[]  @relation("TransferTo")
+  bankedRounds     GameRound[]     @relation("RoundBanker")
   coinTransactions CoinTransaction[]
 
   @@map("players")
@@ -87,6 +96,8 @@ model GameSession {
   createdById  String        @map("created_by_id") @db.Uuid
   /// Tăng mỗi lệnh ghi; client chỉ áp snapshot có version lớn hơn (FR-RT-002).
   version      Int           @default(1)
+  /// Mốc thao tác gần nhất của chủ xới; quá HOST_IDLE_SECONDS thì quyền chủ xới tự chuyển (FR-SESS-011).
+  hostActionAt DateTime      @default(now()) @map("host_action_at") @db.Timestamptz(3)
   startedAt    DateTime?     @map("started_at") @db.Timestamptz(3)
   endedAt      DateTime?     @map("ended_at") @db.Timestamptz(3)
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -110,6 +121,8 @@ model SessionPlayer {
   /// Chỉ modules/ledger ghi cột này (R3). CHECK balance >= 0 ở migration.
   balance         Int
   joinedAt        DateTime @default(now()) @map("joined_at") @db.Timestamptz(3)
+  /// Bị chủ xới mời ra khi hết xu (FR-SESS-012); giữ dòng cho ledger/tổng kết.
+  kickedAt        DateTime? @map("kicked_at") @db.Timestamptz(3)
 
   session          GameSession       @relation(fields: [sessionId], references: [id], onDelete: Restrict)
   player           Player            @relation(fields: [playerId], references: [id], onDelete: Restrict)
@@ -128,12 +141,15 @@ model GameRound {
   /// 0 phần tử trước khi lắc, đúng 3 khi SETTLED (CHECK ở migration). Chỉ server sinh (R1).
   dice        Animal[]    @default([])
   startedById String      @map("started_by_id") @db.Uuid
+  /// Nhà cái của lượt = chủ xới lúc mở lượt (FR-LEDG-007).
+  bankerPlayerId String   @map("banker_player_id") @db.Uuid
   startedAt   DateTime    @default(now()) @map("started_at") @db.Timestamptz(3)
   lockedAt    DateTime?   @map("locked_at") @db.Timestamptz(3)
   settledAt   DateTime?   @map("settled_at") @db.Timestamptz(3)
   cancelledAt DateTime?   @map("cancelled_at") @db.Timestamptz(3)
 
   session          GameSession       @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  banker           Player            @relation("RoundBanker", fields: [bankerPlayerId], references: [id], onDelete: Restrict)
   bets             Bet[]
   coinTransactions CoinTransaction[]
 

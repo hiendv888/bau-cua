@@ -5,11 +5,25 @@ import type { Db } from "@/lib/db";
 import { isUniqueViolation } from "@/lib/db-errors";
 import { AppError } from "@/lib/http/errors";
 import { isAnimal, type Animal } from "@/modules/game/animals";
+import { addStake, bankerWorstLoss, type StakeByAnimal } from "@/modules/game/banker";
 import { isChip } from "@/modules/game/chips";
 import { applyEntries } from "@/modules/ledger/ledger";
+import type { Tx } from "@/modules/ledger/ledger";
 import { withSessionLock } from "@/modules/session/lock";
 
 export type PlaceBetInput = { roundId: string; animal: unknown; amount: unknown; requestId: string };
+
+/** Cược đang chờ của cả lượt theo con vật + số dư nhà cái — để kiểm nhà cái trả nổi kết quả xấu nhất (FR-BET-008). */
+async function bankerExposure(tx: Tx, sessionId: string, roundId: string, bankerPlayerId: string) {
+  const grouped = await tx.bet.groupBy({ by: ["animal"], where: { roundId, status: "PLACED" }, _sum: { amount: true } });
+  const stakes: StakeByAnimal = {};
+  for (const g of grouped) stakes[g.animal as Animal] = g._sum.amount ?? 0;
+  const banker = await tx.sessionPlayer.findUniqueOrThrow({
+    where: { sessionId_playerId: { sessionId, playerId: bankerPlayerId } },
+    select: { balance: true },
+  });
+  return { stakes, bankerBalance: banker.balance };
+}
 
 async function sessionOfRound(db: Db, roundId: string): Promise<string> {
   const r = await db.gameRound.findUnique({ where: { id: roundId }, select: { sessionId: true } });
@@ -38,13 +52,16 @@ export async function placeBet(db: Db, actorId: string, input: PlaceBetInput, ma
         return { result: { betId: dup.id, duplicate: true }, changed: false };
       }
       if (s.status === "FINISHED") throw new AppError("SESSION_FINISHED");
-      const r = await tx.gameRound.findUniqueOrThrow({ where: { id: roundId }, select: { status: true } });
+      const r = await tx.gameRound.findUniqueOrThrow({ where: { id: roundId }, select: { status: true, bankerPlayerId: true } });
       if (r.status !== "BETTING") throw new AppError("ROUND_NOT_OPEN");
+      // Chủ xới đang làm cái — không đặt cược vào chính mình (INPUT 2026-12-24).
+      if (actorId === r.bankerPlayerId) throw new AppError("HOST_CANNOT_BET");
       const sp = await tx.sessionPlayer.findUnique({
         where: { sessionId_playerId: { sessionId, playerId: actorId } },
-        select: { id: true, balance: true },
+        select: { id: true, balance: true, kickedAt: true },
       });
       if (!sp) throw new AppError("NOT_JOINED");
+      if (sp.kickedAt) throw new AppError("KICKED");
       const placed = await tx.bet.aggregate({
         where: { roundId, playerId: actorId, status: "PLACED" },
         _sum: { amount: true },
@@ -53,6 +70,8 @@ export async function placeBet(db: Db, actorId: string, input: PlaceBetInput, ma
         throw new AppError("ROUND_LIMIT_EXCEEDED", { limit: maxBetPerRound });
       }
       if (sp.balance < amount) throw new AppError("INSUFFICIENT_BALANCE");
+      const exp = await bankerExposure(tx, sessionId, roundId, r.bankerPlayerId);
+      if (bankerWorstLoss(addStake(exp.stakes, animal, amount)) > exp.bankerBalance) throw new AppError("HOST_CANNOT_COVER");
       const bet = await tx.bet.create({
         data: { roundId, sessionPlayerId: sp.id, playerId: actorId, animal, amount, requestId },
         select: { id: true },
@@ -80,13 +99,18 @@ export async function cancelBets(db: Db, actorId: string, roundId: string, anima
   const sessionId = await sessionOfRound(db, roundId);
   const out = await withSessionLock(db, sessionId, async (tx, s) => {
     if (s.status === "FINISHED") throw new AppError("SESSION_FINISHED");
-    const r = await tx.gameRound.findUniqueOrThrow({ where: { id: roundId }, select: { status: true } });
+    const r = await tx.gameRound.findUniqueOrThrow({ where: { id: roundId }, select: { status: true, bankerPlayerId: true } });
     if (r.status !== "BETTING") throw new AppError("ROUND_NOT_OPEN");
     const bets = await tx.bet.findMany({
       where: { roundId, playerId: actorId, status: "PLACED", ...(animal ? { animal: animal as Animal } : {}) },
-      select: { id: true, amount: true, sessionPlayerId: true },
+      select: { id: true, amount: true, animal: true, sessionPlayerId: true },
     });
     if (bets.length === 0) return { result: 0, changed: false };
+    // Rút cược có thể làm lỗ xấu nhất của nhà cái TĂNG (cược khác không còn bù) → cũng phải kiểm.
+    const exp = await bankerExposure(tx, sessionId, roundId, r.bankerPlayerId);
+    let after = exp.stakes;
+    for (const b of bets) after = addStake(after, b.animal as Animal, -b.amount);
+    if (bankerWorstLoss(after) > exp.bankerBalance) throw new AppError("HOST_CANNOT_COVER");
     await tx.bet.updateMany({
       where: { id: { in: bets.map((b) => b.id) }, status: "PLACED" },
       data: { status: "CANCELLED", resolvedAt: new Date() },

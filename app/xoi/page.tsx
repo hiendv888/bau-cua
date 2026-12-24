@@ -12,10 +12,11 @@ import { DiceBowl, type BowlMode } from "@/components/game/dice-bowl";
 import { Confetti, FlyingChips, type Flight } from "@/components/game/effects";
 import { ROUND_STATUS_LABEL, SESSION_STATUS_LABEL, formatVnDate, signed } from "@/components/game/format";
 import { HostPanel, type HostAction } from "@/components/game/host-panel";
+import { TauntList, TauntOverlay } from "@/components/game/taunt-feed";
 import { friendlyMessage } from "@/components/game/messages";
 import { PlayerRing, PlayerStrip, buildSeats } from "@/components/game/player-ring";
 import { DiceIcons, SidePanel } from "@/components/game/side-panel";
-import { diffStakes, myStakeTotal } from "@/components/game/snapshot-store";
+import { diffStakes, myStakeTotal, secondsUntil } from "@/components/game/snapshot-store";
 import { setSoundEnabled, sound, soundEnabled } from "@/components/game/sound";
 import { useIsDesktop, usePrefersReducedMotion, useReveal } from "@/components/game/use-reveal";
 import { useTableSnapshot, type Connection } from "@/components/game/use-table-snapshot";
@@ -45,7 +46,7 @@ export default function TablePage() {
 function Table() {
   const router = useRouter();
   const toast = useToast();
-  const { snapshot, me, loaded, connection, authError, run } = useTableSnapshot();
+  const { snapshot, me, loaded, connection, authError, run, refresh, serverNow } = useTableSnapshot();
   const reduced = usePrefersReducedMotion();
   const isDesktop = useIsDesktop();
   const reveal = useReveal(snapshot, reduced);
@@ -89,15 +90,23 @@ function Table() {
   const myResult = round?.results?.find((r) => r.playerId === me?.playerId) ?? null;
   useEffect(() => {
     if (!celebratedRoundId || !myResult) return;
+    const who = myResult.banker ? "Làm cái" : "";
     if (myResult.net > 0) {
       sound.win();
-      toast(`Thắng ${signed(myResult.net)} xu! 🎉`, "win");
+      toast(`${who || "Thắng"} ${signed(myResult.net)} xu! 🎉`, "win");
     } else if (myResult.net < 0) {
       sound.lose();
-      toast(`Thua ${-myResult.net} xu — gỡ lại lượt sau nhé!`, "lose");
+      toast(myResult.banker ? `Làm cái chung ${-myResult.net} xu 😰` : `Thua ${-myResult.net} xu — gỡ lại lượt sau nhé!`, "lose");
     } else toast("Hoà vốn!", "info");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy một lần mỗi lượt vừa lật xong
   }, [celebratedRoundId]);
+
+  // Hết hạn 2 phút của chủ xới → đồng bộ ngay để server chuyển quyền (không chờ chu kỳ poll).
+  const idleLeft = secondsUntil(snapshot?.session.hostDeadlineAt, serverNow);
+  const idleExpired = idleLeft === 0 && snapshot?.session.status !== "FINISHED";
+  useEffect(() => {
+    if (idleExpired) void refresh();
+  }, [idleExpired, refresh]);
 
   if (!loaded || !me) {
     return <main className="grid min-h-dvh place-items-center text-cream/70">Đang mở chiếu…</main>;
@@ -121,7 +130,8 @@ function Table() {
   const players = animating && reveal.frozenPlayers ? reveal.frozenPlayers : s.players;
   const myBalance = players.find((p) => p.playerId === me.playerId)?.balance ?? null;
   const myStake = myStakeTotal(round, me.playerId);
-  const canBet = joined && s.session.status === "ACTIVE" && round?.status === "BETTING" && !busy;
+  const iAmBanker = round?.bankerPlayerId === me.playerId;
+  const canBet = joined && s.session.status === "ACTIVE" && round?.status === "BETTING" && !busy && !iAmBanker;
   const showResult = round?.status === "SETTLED" && !animating;
   const resultKey = showResult && celebratedRoundId === round?.id ? round.id : null;
   const seats = buildSeats(players, {
@@ -133,12 +143,10 @@ function Table() {
     results: resultKey ? round?.results ?? null : null,
   });
   const host = s.players.find((p) => p.playerId === s.session.hostPlayerId);
-  // Theo giờ server của snapshot, không theo đồng hồ máy (review spec #6).
-  const hostOfflineLong =
-    !host?.lastSeenAt || Date.parse(s.serverTime) - Date.parse(host.lastSeenAt) > s.config.hostClaimAfterSeconds * 1000;
+
 
   let bowlMode: BowlMode = "open";
-  if (animating) bowlMode = reveal.phase === "shaking" ? "shaking" : "open";
+  if (animating) bowlMode = reveal.phase === "shaking" ? "shaking" : reveal.phase === "suspense" ? "covered" : "open";
   else if (round && (round.status === "BETTING" || round.status === "LOCKED")) bowlMode = "covered";
   const bowlCaption = !round
     ? s.session.status === "WAITING"
@@ -146,10 +154,14 @@ function Table() {
       : "Chờ chủ xới mở lượt đầu tiên…"
     : animating
       ? reveal.phase === "shaking"
-        ? "Đang lắc…"
-        : "Mở bát!"
+        ? "Lắc lắc lắc… 🎲🎲🎲"
+        : reveal.phase === "suspense"
+          ? "Mở bát nè… hồi hộp chưa? 🥁"
+          : "Mở bát!"
       : round.status === "BETTING"
-        ? "Đặt cược đi nào!"
+        ? iAmBanker
+          ? `Bạn đang làm cái (${host?.balance ?? 0} xu) — chờ mọi người đặt cược`
+          : `Đặt cược đi nào! Nhà cái: ${host?.nickname ?? ""}`
         : round.status === "LOCKED"
           ? "Đã khoá cược — chờ chủ xới lắc"
           : round.status === "CANCELLED"
@@ -190,9 +202,11 @@ function Table() {
       if (await command(() => api<CmdResult>("POST", `/api/sessions/${id}/rounds`))) sound.roundStart();
     } else if (a === "lock" && round) await command(() => api<CmdResult>("POST", `/api/rounds/${round.id}/lock`));
     else if (a === "roll" && round) await command(() => api<CmdResult>("POST", `/api/rounds/${round.id}/roll`));
-    else if (a === "claim") await command(() => api<CmdResult>("POST", `/api/sessions/${id}/claim-host`));
     else if (a === "end") {
       if (await command(() => api<CmdResult>("POST", `/api/sessions/${id}/end`))) router.push(`/tong-ket/${id}`);
+    } else if (typeof a === "object" && "kick" in a) {
+      const target = s.players.find((p) => p.playerId === a.kick);
+      if (await command(() => api<CmdResult>("POST", `/api/sessions/${id}/kick`, { playerId: a.kick }))) toast(`🚪 Đã mời ${target?.nickname ?? ""} ra ghế khán giả`, "info");
     } else if (typeof a === "object") await command(() => api<CmdResult>("POST", `/api/sessions/${id}/transfer-host`, { toPlayerId: a.transferTo }));
   }
 
@@ -254,7 +268,7 @@ function Table() {
   );
 
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-40 pt-4 lg:pb-32">
+    <main className="mx-auto max-w-6xl px-4 pb-72 pt-4 lg:pb-60">
       {header}
 
       {s.session.status === "FINISHED" && (
@@ -262,7 +276,10 @@ function Table() {
           Xới đã kết thúc. <Link href={`/tong-ket/${s.session.id}`} className="font-bold underline">Xem tổng kết 🏆</Link>
         </div>
       )}
-      {!joined && s.session.status !== "FINISHED" && (
+      {!joined && me.kicked && s.session.status !== "FINISHED" && (
+        <div className="mt-4 rounded-2xl bg-black/35 px-4 py-3">🚪 Bạn đã cháy túi và được mời ra ghế khán giả — vẫn xem và cổ vũ được nhé 📣</div>
+      )}
+      {!joined && !me.kicked && s.session.status !== "FINISHED" && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-black/35 px-4 py-3">
           <span>Bạn đang xem. Vào xới để nhận {s.config.startingBalance} xu và đặt cược.</span>
           <Button disabled={busy} onClick={() => command(() => api<CmdResult>("POST", `/api/sessions/${s.session.id}/join`))}>
@@ -272,7 +289,7 @@ function Table() {
       )}
 
       {/* Một bàn duy nhất: mobile xếp dọc (dải người chơi + bàn), desktop thành bàn tròn với người chơi xếp vòng. */}
-      <div className="relative mx-auto mt-2 w-full lg:mt-4 lg:aspect-[16/10.5] lg:w-[min(100%,calc((100dvh-250px)*1.52))]">
+      <div className="relative mx-auto mt-2 w-full lg:mt-4 lg:aspect-[16/10.5] lg:w-[min(100%,calc((100dvh-360px)*1.52))]">
         <div className="gold-frame felt absolute inset-[11%_12%] hidden rounded-[50%/42%] lg:block" />
         {isDesktop ? <PlayerRing seats={seats} resultKey={resultKey} /> : <PlayerStrip seats={seats} resultKey={resultKey} />}
         <section className="gold-frame felt mt-2 rounded-[2rem] px-3 pb-4 pt-3 lg:absolute lg:inset-[15%_25%_17%] lg:mt-0 lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-3 lg:rounded-none lg:border-0 lg:bg-none lg:p-0 lg:shadow-none">
@@ -280,11 +297,12 @@ function Table() {
           <div className="mt-3 w-full lg:mt-0 lg:max-w-[480px]">{board}</div>
         </section>
       </div>
+      {showResult && round?.taunts && <TauntList roundNumber={round.number} taunts={round.taunts} players={s.players} />}
       <div className="mt-3">{recent}</div>
 
       <div className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-felt-dark via-felt-dark/95 to-transparent px-3 pb-[max(env(safe-area-inset-bottom),12px)] pt-6">
         <div className="mx-auto flex max-w-3xl flex-col gap-2">
-          {joined && <HostPanel snapshot={s} meId={me.playerId} busy={busy || animating} hostOfflineLong={hostOfflineLong} onAction={onHost} />}
+          {joined && <HostPanel snapshot={s} meId={me.playerId} busy={busy || animating} serverNow={serverNow} onAction={onHost} />}
           {joined && (
             <ChipBar
               balance={myBalance}
@@ -303,6 +321,9 @@ function Table() {
       </div>
 
       <FlyingChips flights={flights} onDone={doneFlight} />
+      {resultKey && round?.taunts && round.taunts.length > 0 && (
+        <TauntOverlay key={resultKey} roundNumber={round.number} taunts={round.taunts} players={s.players} />
+      )}
       {resultKey && myResult && myResult.net > 0 && !reduced && <Confetti seed={resultKey} />}
 
       <SidePanel

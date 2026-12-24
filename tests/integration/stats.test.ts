@@ -38,16 +38,18 @@ describe("stats", () => {
     const s = (await call(summary, "GET", "/x", { cookie: b.cookie, params: { id: sessionId } })).body.summary;
     expect(s.provisional).toBe(false);
     expect(s.roundsPlayed).toBe(2);
-    // a: +20 −5 = +15 · b: −10 +3 = −7 · host: 0
+    // a: +20 −5 = +15 · b: −10 +3 = −7 · chủ xới làm cái: −(15 − 7) = −8 (xu chỉ đổi tay, tổng giữ 300)
     expect(s.ranking.map((x: { playerId: string; net: number }) => [x.playerId, x.net])).toEqual([
       [a.id, 15],
-      [host.id, 0],
       [b.id, -7],
+      [host.id, -8],
     ]);
+    expect(s.ranking.find((x: { playerId: string }) => x.playerId === host.id).bankerNet).toBe(-8);
     expect(s.podium).toHaveLength(3);
-    expect(s.totals).toEqual({ players: 3, totalStarting: 300, totalCurrent: 308, houseNet: -8 });
+    expect(s.totals).toEqual({ players: 3, totalStarting: 300, totalCurrent: 300 });
     const titles = Object.fromEntries(s.titles.map((t: { key: string; playerId: string }) => [t.key, t.playerId]));
-    expect(titles).toMatchObject({ king: a.id, shark: a.id, sponsor: b.id });
+    expect(titles).toMatchObject({ king: a.id, shark: a.id, sponsor: host.id });
+    expect(titles.banker).toBeUndefined();
     expect(s.hostTransfers.map((h: { reason: string }) => h.reason)).toEqual(["CREATE", "TRANSFER"]);
     await assertLedgerInvariants(sessionId);
   });
@@ -107,6 +109,6 @@ describe("stats — bổ sung sau review 2026-12-24", () => {
     const s = (await call(summary, "GET", "/x", { cookie: host.cookie, params: { id: sessionId } })).body.summary;
     expect(s.provisional).toBe(true);
     expect(s.ranking.find((x: { playerId: string }) => x.playerId === others[0].id).net).toBe(0);
-    expect(s.totals).toEqual({ players: 2, totalStarting: 200, totalCurrent: 200, houseNet: 0 });
+    expect(s.totals).toEqual({ players: 2, totalStarting: 200, totalCurrent: 200 });
   });
 });

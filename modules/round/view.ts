@@ -1,26 +1,33 @@
-// Implements: FR-ROUND-005, FR-RT-001 — dựng view công khai của một lượt từ dữ liệu cược (thuần, không DB).
+// Implements: FR-ROUND-005, FR-RT-001, FR-LEDG-007 — dựng view công khai của một lượt từ dữ liệu cược (thuần, không DB).
+// Kết quả gồm cả nhà cái (chủ xới): net nhà cái = −(tổng net người cược).
 import type { Animal } from "@/modules/game/animals";
 
 export type RoundStatusView = "BETTING" | "LOCKED" | "SETTLED" | "CANCELLED";
 export type Stake = { playerId: string; animal: Animal; amount: number };
-export type PlayerRoundResult = { playerId: string; staked: number; payout: number; net: number };
+export type PlayerRoundResult = { playerId: string; staked: number; payout: number; net: number; banker?: boolean };
+export type Taunt = { playerId: string; tone: "lose" | "win"; text: string };
 
 export type RoundView = {
   id: string;
   number: number;
   status: RoundStatusView;
+  /** Chủ xới làm cái của lượt. */
+  bankerPlayerId: string;
   startedAt: string;
   lockedAt: string | null;
   settledAt: string | null;
   dice: Animal[] | null;
   stakes: Stake[];
   results: PlayerRoundResult[] | null;
+  /** Câu trêu người thua (cả bàn cùng thấy) — chỉ có khi SETTLED. */
+  taunts: Taunt[] | null;
 };
 
 export type RoundRow = {
   id: string;
   roundNumber: number;
   status: RoundStatusView;
+  bankerPlayerId: string;
   dice: Animal[];
   startedAt: Date;
   lockedAt: Date | null;
@@ -44,7 +51,7 @@ export function aggregateStakes(bets: readonly BetRow[]): Stake[] {
   return [...map.values()];
 }
 
-export function roundResults(bets: readonly BetRow[]): PlayerRoundResult[] {
+export function roundResults(bets: readonly BetRow[], bankerPlayerId?: string): PlayerRoundResult[] {
   const map = new Map<string, PlayerRoundResult>();
   for (const b of bets) {
     if (b.status !== "WON" && b.status !== "LOST") continue;
@@ -54,7 +61,12 @@ export function roundResults(bets: readonly BetRow[]): PlayerRoundResult[] {
     cur.net = cur.payout - cur.staked;
     map.set(b.playerId, cur);
   }
-  return [...map.values()].sort((a, b) => b.net - a.net);
+  const results = [...map.values()];
+  if (bankerPlayerId) {
+    const bankerNet = -results.reduce((s, r) => s + r.net, 0);
+    results.push({ playerId: bankerPlayerId, staked: 0, payout: 0, net: bankerNet, banker: true });
+  }
+  return results.sort((a, b) => b.net - a.net);
 }
 
 export function toRoundView(round: RoundRow, bets: readonly BetRow[]): RoundView {
@@ -63,11 +75,13 @@ export function toRoundView(round: RoundRow, bets: readonly BetRow[]): RoundView
     id: round.id,
     number: round.roundNumber,
     status: round.status,
+    bankerPlayerId: round.bankerPlayerId,
     startedAt: round.startedAt.toISOString(),
     lockedAt: round.lockedAt?.toISOString() ?? null,
     settledAt: round.settledAt?.toISOString() ?? null,
     dice: settled && round.dice.length === 3 ? [...round.dice] : null,
     stakes: aggregateStakes(bets),
-    results: settled ? roundResults(bets) : null,
+    results: settled ? roundResults(bets, round.bankerPlayerId) : null,
+    taunts: null,
   };
 }

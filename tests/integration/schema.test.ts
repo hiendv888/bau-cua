@@ -31,7 +31,7 @@ describe("schema constraints", () => {
 
   it("chip ngoài 1/2/5/10 bị CHECK chặn", async () => {
     const { p, s, sp } = await seedSession();
-    const r = await db().gameRound.create({ data: { sessionId: s.id, roundNumber: 1, startedById: p.id } });
+    const r = await db().gameRound.create({ data: { sessionId: s.id, roundNumber: 1, startedById: p.id, bankerPlayerId: p.id } });
     await expect(
       db().bet.create({
         data: { roundId: r.id, sessionPlayerId: sp.id, playerId: p.id, animal: "ca", amount: 3, requestId: crypto.randomUUID() },
@@ -44,14 +44,14 @@ describe("schema constraints", () => {
     await expect(
       db().gameSession.create({ data: { gameDate: new Date("2026-12-25T00:00:00Z"), hostPlayerId: p.id, createdById: p.id } }),
     ).rejects.toThrow();
-    await db().gameRound.create({ data: { sessionId: s.id, roundNumber: 1, startedById: p.id } });
-    await expect(db().gameRound.create({ data: { sessionId: s.id, roundNumber: 2, startedById: p.id } })).rejects.toThrow();
+    await db().gameRound.create({ data: { sessionId: s.id, roundNumber: 1, startedById: p.id, bankerPlayerId: p.id } });
+    await expect(db().gameRound.create({ data: { sessionId: s.id, roundNumber: 2, startedById: p.id, bankerPlayerId: p.id } })).rejects.toThrow();
   });
 
   it("lượt SETTLED phải có đủ 3 mặt", async () => {
     const { p, s } = await seedSession();
     await expect(
-      db().gameRound.create({ data: { sessionId: s.id, roundNumber: 1, startedById: p.id, status: "SETTLED", dice: ["ca"] } }),
+      db().gameRound.create({ data: { sessionId: s.id, roundNumber: 1, startedById: p.id, bankerPlayerId: p.id, status: "SETTLED", dice: ["ca"] } }),
     ).rejects.toThrow();
   });
 
@@ -69,16 +69,16 @@ describe("schema hardening (review 2026-12-24)", () => {
     const { p, s } = await seedSession();
     await expect(
       db().$executeRawUnsafe(
-        `INSERT INTO "game_rounds" ("id","session_id","round_number","status","dice","started_by_id") VALUES (gen_random_uuid(), '${s.id}', 1, 'SETTLED', NULL, '${p.id}')`,
+        `INSERT INTO "game_rounds" ("id","session_id","round_number","status","dice","started_by_id","banker_player_id") VALUES (gen_random_uuid(), '${s.id}', 1, 'SETTLED', NULL, '${p.id}', '${p.id}')`,
       ),
     ).rejects.toThrow();
   });
 
   it("xới FINISHED: DB từ chối thêm lượt / cược / giao dịch", async () => {
     const { p, s, sp } = await seedSession();
-    const r = await db().gameRound.create({ data: { sessionId: s.id, roundNumber: 1, startedById: p.id } });
+    const r = await db().gameRound.create({ data: { sessionId: s.id, roundNumber: 1, startedById: p.id, bankerPlayerId: p.id } });
     await db().gameSession.update({ where: { id: s.id }, data: { status: "FINISHED" } });
-    await expect(db().gameRound.create({ data: { sessionId: s.id, roundNumber: 2, startedById: p.id } })).rejects.toThrow();
+    await expect(db().gameRound.create({ data: { sessionId: s.id, roundNumber: 2, startedById: p.id, bankerPlayerId: p.id } })).rejects.toThrow();
     await expect(
       db().bet.create({ data: { roundId: r.id, sessionPlayerId: sp.id, playerId: p.id, animal: "ca", amount: 5, requestId: crypto.randomUUID() } }),
     ).rejects.toThrow();

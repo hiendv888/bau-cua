@@ -29,6 +29,20 @@ const positiveInt = (def: number) =>
       return n;
     });
 
+const nonNegativeInt = (def: number) =>
+  z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      if (v === undefined || v.trim() === "") return def;
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 0) {
+        ctx.addIssue({ code: "custom", message: "invalid integer" });
+        return z.NEVER;
+      }
+      return n;
+    });
+
 const envSchema = z.object({
   // Local/CI đặt DATABASE_URL; Vercel dùng biến do Supabase integration quản lý (tự cập nhật khi rotate).
   DATABASE_URL: optionalString,
@@ -38,7 +52,10 @@ const envSchema = z.object({
   SHARED_LOGIN_PASSWORD_HASH: z.string().startsWith("scrypt:"),
   STARTING_BALANCE: positiveInt(100),
   MAX_BET_PER_ROUND: positiveInt(30),
-  HOST_CLAIM_AFTER_SECONDS: positiveInt(300),
+  HOST_IDLE_SECONDS: positiveInt(120),
+  // Nhịp chơi (INPUT 2026-12-24 "chậm lại mỗi lượt"): mở cược tối thiểu, giữ kết quả tối thiểu trước lượt sau.
+  MIN_BETTING_SECONDS: nonNegativeInt(10),
+  RESULT_HOLD_SECONDS: nonNegativeInt(12),
   NEXT_PUBLIC_SUPABASE_URL: optionalString,
   SUPABASE_SERVICE_ROLE_KEY: optionalString,
   NODE_ENV: z.string().optional(),
@@ -50,7 +67,13 @@ export type AppConfig = {
   sessionSecret: string;
   /** Hash mật khẩu chung — tên đăng nhập do mỗi người tự đặt (INPUT 2026-12-24). */
   sharedPasswordHash: string;
-  game: { startingBalance: number; maxBetPerRound: number; hostClaimAfterSeconds: number };
+  game: {
+    startingBalance: number;
+    maxBetPerRound: number;
+    hostIdleSeconds: number;
+    minBettingSeconds: number;
+    resultHoldSeconds: number;
+  };
   realtime: { supabaseUrl: string; serviceKey: string } | null;
   secureCookies: boolean;
 };
@@ -88,7 +111,9 @@ export function parseConfig(env: NodeJS.ProcessEnv): AppConfig {
     game: {
       startingBalance: e.STARTING_BALANCE,
       maxBetPerRound: e.MAX_BET_PER_ROUND,
-      hostClaimAfterSeconds: e.HOST_CLAIM_AFTER_SECONDS,
+      hostIdleSeconds: e.HOST_IDLE_SECONDS,
+      minBettingSeconds: e.MIN_BETTING_SECONDS,
+      resultHoldSeconds: e.RESULT_HOLD_SECONDS,
     },
     realtime:
       e.NEXT_PUBLIC_SUPABASE_URL && e.SUPABASE_SERVICE_ROLE_KEY

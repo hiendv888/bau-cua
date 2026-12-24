@@ -5,7 +5,7 @@ import type { TableSnapshot } from "@/modules/realtime/snapshot";
 import type { PublicJwk } from "@/modules/realtime/signing";
 import type { RoundView } from "@/modules/round/view";
 
-export type Me = { playerId: string; nickname: string; avatar: string; joined: boolean };
+export type Me = { playerId: string; nickname: string; avatar: string; joined: boolean; kicked?: boolean };
 export type CurrentResponse = {
   snapshot: TableSnapshot | null;
   me: Me;
@@ -71,6 +71,12 @@ export function justSettled(prev: TableSnapshot | null, next: TableSnapshot | nu
 export function myStakeTotal(round: RoundView | null, playerId: string | undefined): number {
   if (!round || !playerId) return 0;
   return round.stakes.filter((s) => s.playerId === playerId).reduce((sum, s) => sum + s.amount, 0);
+}
+
+/** Số giây còn lại tới mốc (theo giờ server); `now` = 0 nghĩa là chưa có đồng hồ. */
+export function secondsUntil(iso: string | null | undefined, now: number): number | null {
+  if (!iso || now === 0) return null;
+  return Math.max(0, Math.ceil((Date.parse(iso) - now) / 1000));
 }
 
 export function isOnline(lastSeenAt: string | null, serverTime: string, windowSeconds: number, nowSkewMs = 0): boolean {

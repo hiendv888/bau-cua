@@ -31,21 +31,21 @@ test("hai người chơi một lượt: cược → khoá → lắc → cả hai
   await expect(host.page).toHaveURL(/\/xoi$/);
   await host.page.getByRole("button", { name: "Bắt đầu xới" }).click();
   await host.page.getByRole("button", { name: /Mở lượt/ }).click();
-  await expect(host.page.getByText("Đặt cược đi nào!")).toBeVisible();
+  await expect(host.page.getByText(/Bạn đang làm cái \(100 xu\)/)).toBeVisible();
 
   const guest = await newPlayer(browser, "Bố Già", "😎", device);
   await guest.page.getByRole("button", { name: /Vào xới \(nhận 100 xu\)/ }).click();
   await expect(guest.page).toHaveURL(/\/xoi$/);
+  await expect(guest.page.getByText("Đặt cược đi nào! Nhà cái: Sếp Tổng")).toBeVisible();
   await axe(guest.page);
   await noHorizontalScroll(guest.page);
 
-  // Khách cược 5 Cá + 10 Gà; host cược 2 Bầu.
+  // Chủ xới làm cái: không đặt cược được; khách cược 5 Cá + 10 Gà.
+  await expect(host.page.getByRole("button", { name: /^Đặt 5 xu vào Cá/ })).toBeDisabled();
   await guest.page.getByRole("button", { name: /^Đặt 5 xu vào Cá/ }).click();
   await guest.page.getByRole("radio", { name: "Mức 10 xu" }).click();
   await guest.page.getByRole("button", { name: /^Đặt 10 xu vào Gà/ }).click();
   await expect.poll(() => myDisplayedBalance(guest.page)).toBe(85);
-  await host.page.getByRole("radio", { name: "Mức 2 xu" }).click();
-  await host.page.getByRole("button", { name: /^Đặt 2 xu vào Bầu/ }).click();
   // Host thấy cược của khách qua polling.
   await expect(host.page.getByRole("button", { name: /vào Cá.*cả bàn 5 xu/ })).toBeVisible();
 
@@ -59,6 +59,16 @@ test("hai người chơi một lượt: cược → khoá → lắc → cả hai
   await expect(result).toHaveText(/^Kết quả: \S+, \S+, \S+$/, { timeout: 15_000 });
   const text = await result.innerText();
   await expect(guest.page.getByText(/^Kết quả: /)).toHaveText(text, { timeout: 15_000 });
+
+  // Bản tin trêu: cả bàn thấy cùng câu khi có người thua.
+  const cur = await (await guest.page.request.get("/api/sessions/current")).json();
+  if (cur.snapshot.round.taunts.length > 0) {
+    const line = cur.snapshot.round.taunts[0].text as string;
+    await expect(guest.page.getByText(line).first()).toBeVisible();
+    await expect(host.page.getByText(line).first()).toBeVisible();
+  }
+  // Tổng xu bảo toàn: chủ xới + khách = 200.
+  expect(cur.snapshot.players.reduce((s: number, p: { balance: number }) => s + p.balance, 0)).toBe(200);
 
   // Số dư hiển thị = server; reload không đổi.
   const g = await serverBalance(guest.page);

@@ -31,12 +31,16 @@ export function useTableSnapshot() {
   const [online, setOnline] = useState<CurrentResponse["online"]>([]);
 
   const snapRef = useRef<TableSnapshot | null>(null);
+  // Độ lệch giờ server − giờ máy, đo lúc nhận snapshot; đồng hồ đếm ngược dùng giờ server (không tin giờ máy).
+  const skewRef = useRef(0);
+  const [serverNow, setServerNow] = useState(0);
   const subscribedRef = useRef(false);
   const staleUntil = useRef(0);
   const failuresRef = useRef(0);
 
   const apply = useCallback((incoming: TableSnapshot | null, authoritative: boolean) => {
     const next = pickSnapshot(snapRef.current, incoming, authoritative);
+    if (next && next === incoming) skewRef.current = Date.parse(next.serverTime) - Date.now();
     if (next !== snapRef.current) {
       snapRef.current = next;
       setSnapshot(next);
@@ -63,6 +67,12 @@ export function useTableSnapshot() {
       setLoaded(true);
     }
   }, [apply]);
+
+  useEffect(() => {
+    const tick = () => setServerNow(Date.now() + skewRef.current);
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, []);
 
   // Polling: chu kỳ tự điều chỉnh, dừng khi tab ẩn, lấy ngay khi tab hiện lại.
   useEffect(() => {
@@ -147,5 +157,5 @@ export function useTableSnapshot() {
   );
 
   const connection: Connection = failures > 1 ? "offline" : subscribed ? "realtime" : "polling";
-  return { snapshot, me, online, loaded, connection, authError, refresh, run, setMe };
+  return { snapshot, me, online, loaded, connection, authError, refresh, run, setMe, serverNow };
 }

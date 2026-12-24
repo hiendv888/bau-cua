@@ -45,6 +45,9 @@ export default defineConfig({
       SUPABASE_SERVICE_ROLE_KEY: "",
       APP_URL: baseURL,
       LOG_SILENT: "1",
+      // Nhịp chờ (mở cược/giữ kết quả) có test integration riêng; e2e tắt để chạy nhanh.
+      MIN_BETTING_SECONDS: "0",
+      RESULT_HOLD_SECONDS: "0",
     },
   },
 });

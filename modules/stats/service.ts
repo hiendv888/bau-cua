@@ -28,14 +28,20 @@ export async function loadSummary(db: Db, sessionId: string): Promise<SessionSum
     },
   });
   if (!s) throw new AppError("SESSION_NOT_FOUND");
-  const [bets, roundsPlayed, pending] = await Promise.all([
+  const [bets, roundsPlayed, pending, banking] = await Promise.all([
     db.bet.findMany({
       where: { round: { sessionId }, status: { in: ["WON", "LOST"] } },
       select: { playerId: true, amount: true, status: true, payout: true, round: { select: { roundNumber: true } } },
     }),
     db.gameRound.count({ where: { sessionId, status: "SETTLED" } }),
     db.bet.groupBy({ by: ["playerId"], where: { round: { sessionId }, status: "PLACED" }, _sum: { amount: true } }),
+    db.coinTransaction.groupBy({
+      by: ["playerId"],
+      where: { sessionId, type: { in: ["HOST_COLLECT", "HOST_PAYOUT"] } },
+      _sum: { amount: true },
+    }),
   ]);
+  const bankerOf = new Map(banking.map((g) => [g.playerId, g._sum.amount ?? 0]));
   const pendingOf = new Map(pending.map((g) => [g.playerId, g._sum.amount ?? 0]));
   const players = s.players.map((sp) => ({
     playerId: sp.playerId,
@@ -45,6 +51,7 @@ export async function loadSummary(db: Db, sessionId: string): Promise<SessionSum
     balance: sp.balance,
     joinedAt: sp.joinedAt.toISOString(),
     pendingStake: pendingOf.get(sp.playerId) ?? 0,
+    bankerNet: bankerOf.get(sp.playerId) ?? 0,
   }));
   const ranking = computePlayerStats(
     players,

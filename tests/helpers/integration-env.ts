@@ -13,7 +13,10 @@ process.env.SESSION_SECRET = randomBytes(32).toString("hex");
 process.env.SHARED_LOGIN_PASSWORD_HASH = ["scrypt", 16384, 8, 1, salt.toString("base64url"), key.toString("base64url")].join(":");
 process.env.STARTING_BALANCE = "100";
 process.env.MAX_BET_PER_ROUND = "30";
-process.env.HOST_CLAIM_AFTER_SECONDS = "300";
+process.env.HOST_IDLE_SECONDS = "120";
+// Nhịp chờ tắt mặc định trong integration; test nhịp riêng bật lại bằng withEnv.
+process.env.MIN_BETTING_SECONDS = "0";
+process.env.RESULT_HOLD_SECONDS = "0";
 process.env.LOG_SILENT = "1";
 delete process.env.NEXT_PUBLIC_SUPABASE_URL;
 delete process.env.SUPABASE_SERVICE_ROLE_KEY;
