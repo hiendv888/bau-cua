@@ -109,7 +109,7 @@ DESIGN §2.
 | `DIRECT_URL` | Production | Kết nối trực tiếp cho migration |
 | `SESSION_SECRET` | Có | ≥ 32 ký tự, ký cookie |
 | `SHARED_LOGIN_USERNAME` | Có | Tên đăng nhập chung |
-| `SHARED_LOGIN_PASSWORD_HASH` | Có | `scrypt$…` từ `npm run hash-password` |
+| `SHARED_LOGIN_PASSWORD_HASH` | Có | `scrypt:…` từ `npm run hash-password` |
 | `STARTING_BALANCE` | Không | Mặc định 100 |
 | `MAX_BET_PER_ROUND` | Không | Mặc định 30 |
 | `HOST_CLAIM_AFTER_SECONDS` | Không | Mặc định 300 |

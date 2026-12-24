@@ -271,7 +271,7 @@ Cookie `bc_session` = `base64url(JSON{v:1, iat, exp, pid?})` + `.` + `base64url(
 trang game mà chưa có `pid` → `/chon-nhan-vat`. Route API tự kiểm (`requireMember`, `requirePlayer`) —
 defense in depth. Player trong cookie không còn tồn tại → 403 `PLAYER_REQUIRED`.
 
-Mật khẩu chung + PIN: `scrypt$16384$8$1$<salt>$<hash>` (keylen 32), so `timingSafeEqual`. Rate limit
+Mật khẩu chung + PIN: `scrypt:16384:8:1:<salt>:<hash>` (keylen 32), so `timingSafeEqual`. Rate limit
 `rate_limit_buckets`: `login:<sha256(ip+secret)>` 10 lần sai/900 s; `pin:<playerId>` 5 lần sai/900 s.
 CSRF: mọi POST/PATCH/DELETE phải có `Origin` thuộc host hiện tại/`APP_URL`/Vercel URL, hoặc không có
 Origin mà `Sec-Fetch-Site` ≠ `cross-site`; ngược lại 403 `CSRF_REJECTED`.

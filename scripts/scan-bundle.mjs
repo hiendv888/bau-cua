@@ -7,7 +7,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SECRET_NAMES = /\b(SESSION_SECRET|SHARED_LOGIN_PASSWORD_HASH|DATABASE_URL|DIRECT_URL|POSTGRES_(PRISMA_URL|URL_NON_POOLING|URL|PASSWORD)|SUPABASE_(SECRET_KEY|SERVICE_ROLE_KEY|JWT_SECRET))\b/;
-const KEY_LITERAL = /\b(sb_secret_[A-Za-z0-9_-]{20,}|scrypt\$\d+\$\d+\$\d+\$)/;
+const KEY_LITERAL = /\b(sb_secret_[A-Za-z0-9_-]{20,}|scrypt:\d+:\d+:\d+:)/;
 const SECRET_ENV = /(KEY|SECRET|PASSWORD|PASSWORD_HASH|TOKEN|DATABASE_URL|DIRECT_URL|POSTGRES_.*URL)$/;
 
 function* walk(dir) {

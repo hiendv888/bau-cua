@@ -34,7 +34,7 @@ const envSchema = z.object({
   DATABASE_CA_CERT: optionalString,
   SESSION_SECRET: z.string().min(32),
   SHARED_LOGIN_USERNAME: z.string().trim().min(1),
-  SHARED_LOGIN_PASSWORD_HASH: z.string().startsWith("scrypt$"),
+  SHARED_LOGIN_PASSWORD_HASH: z.string().startsWith("scrypt:"),
   STARTING_BALANCE: positiveInt(100),
   MAX_BET_PER_ROUND: positiveInt(30),
   HOST_CLAIM_AFTER_SECONDS: positiveInt(300),

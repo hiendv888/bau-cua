@@ -31,7 +31,7 @@ trừ. Bất kỳ hit nào = FAIL.
 | R1 | `body\.dice\|dice\s*:\s*(body\|input\|req)` | `app/api/ modules/` | — | Kết quả không đến từ client |
 | R3 | `coinTransaction\.(update\|updateMany\|delete\|deleteMany\|upsert)` | `modules/ lib/ app/` | — | Ledger insert-only |
 | R3 | `(UPDATE\|DELETE FROM)\s+"?coin_transactions` | `modules/ lib/ app/` | — | Ledger insert-only |
-| R3 | `sessionPlayer\.(update\|updateMany\|upsert)\|UPDATE\s+"?session_players"?\s+SET\s+"?balance` | `modules/ app/ lib/` | `modules/ledger/` | Chỉ module ledger ghi số dư |
+| R3 | `sessionPlayer\.(update\|updateMany\|upsert)\|UPDATE\s+"?session_players"?\s+(AS\s+\w+\s+)?SET\s+"?balance` | `modules/ app/ lib/` | `modules/ledger/` | Chỉ module ledger ghi số dư |
 | R7 | `body\.(actorId\|hostPlayerId\|isHost\|role)\|searchParams\.get\(["'](playerId\|actorId)` | `app/api/ modules/` | — | Actor chỉ từ cookie |
 | R8 | `toISOString\(\)\.slice\(0, ?10\)` | `modules/ lib/ app/` | — | Ngày chơi theo `Asia/Ho_Chi_Minh` qua `lib/time` |
 | R9 | `-i (stripe\|vnpay\|momo\|zalopay\|paypal)` | `modules/ lib/ app/ components/ package.json` | — | Không tiền thật |
