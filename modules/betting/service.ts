@@ -30,9 +30,13 @@ export async function placeBet(db: Db, actorId: string, input: PlaceBetInput, ma
       // Idempotency trước kiểm trạng thái: retry sau khi khoá vẫn nhận lại kết quả thành công (R6).
       const dup = await tx.bet.findUnique({
         where: { roundId_playerId_requestId: { roundId, playerId: actorId, requestId } },
-        select: { id: true },
+        select: { id: true, animal: true, amount: true },
       });
-      if (dup) return { result: { betId: dup.id, duplicate: true }, changed: false };
+      if (dup) {
+        // Cùng key nhưng khác nội dung → không coi là retry (review spec #10).
+        if (dup.animal !== animal || dup.amount !== amount) throw new AppError("IDEMPOTENCY_MISMATCH");
+        return { result: { betId: dup.id, duplicate: true }, changed: false };
+      }
       if (s.status === "FINISHED") throw new AppError("SESSION_FINISHED");
       const r = await tx.gameRound.findUniqueOrThrow({ where: { id: roundId }, select: { status: true } });
       if (r.status !== "BETTING") throw new AppError("ROUND_NOT_OPEN");

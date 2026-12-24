@@ -9,6 +9,6 @@ export const POST = withApi<{ id: string }>(async ({ req, params }) => {
   const db = getDb();
   const actor = await requirePlayer(req, db);
   const id = pathId(params.id, "SESSION_NOT_FOUND");
-  await startSession(db, actor.playerId, id);
-  return snapshotResponse(db, id);
+  const out = await startSession(db, actor.playerId, id);
+  return snapshotResponse(db, id, { changed: out.changed });
 });

@@ -151,3 +151,59 @@ describe("session", () => {
     await assertLedgerInvariants(sessionId);
   });
 });
+
+describe("session — bổ sung sau review 2026-12-24", () => {
+  beforeEach(resetDb);
+
+  it("xới hôm qua còn ACTIVE sau nửa đêm vẫn là xới hiện tại và chặn tạo xới mới (FR-SESS-001)", async () => {
+    const { host, sessionId } = await openTable(1);
+    await db().$executeRaw`UPDATE "game_sessions" SET "game_date" = "game_date" - 1 WHERE "id" = ${sessionId}::uuid`;
+    const cur = await call(current, "GET", "/api/sessions/current", { cookie: host.cookie });
+    expect(cur.body.snapshot.session.id).toBe(sessionId);
+    expect((await call(createSession, "POST", "/api/sessions", { cookie: host.cookie })).body.error.code).toBe("UNFINISHED_SESSION");
+  });
+
+  it("end xới khi lượt đang LOCKED → CANCELLED + hoàn cược", async () => {
+    const { host, others, sessionId } = await openTable(2);
+    const roundId = await openRound(host, sessionId);
+    await placeBet(others[0], roundId, "tom", 10);
+    await lockRound(host, roundId);
+    const r = await call(end, "POST", "/x", { cookie: host.cookie, params: { id: sessionId } });
+    expect(r.body.snapshot.round.status).toBe("CANCELLED");
+    expect(balanceOf(r.body.snapshot, others[0].id)).toBe(100);
+    await assertLedgerInvariants(sessionId);
+  });
+
+  it("nhận host khi host chưa từng có heartbeat (lastSeenAt NULL) → được nhận", async () => {
+    const { host, others, sessionId } = await openTable(2);
+    await db().player.update({ where: { id: host.id }, data: { lastSeenAt: null } });
+    const r = await call(claim, "POST", "/x", { cookie: others[0].cookie, params: { id: sessionId } });
+    expect(r.body.snapshot.session.hostPlayerId).toBe(others[0].id);
+  });
+
+  it("chuyển host chạy song song với lắc → tuần tự hoá, settlement đúng một lần", async () => {
+    const { host, others, sessionId } = await openTable(2);
+    const roundId = await openRound(host, sessionId);
+    await placeBet(others[0], roundId, "ca", 5);
+    const [t, r] = await Promise.all([
+      call(transfer, "POST", "/x", { cookie: host.cookie, params: { id: sessionId }, body: { toPlayerId: others[0].id } }),
+      rollRound(host, roundId),
+    ]);
+    // Hoặc lắc trước (cả hai 200), hoặc chuyển trước (lắc bị NOT_HOST) — không có trạng thái nửa vời.
+    expect(t.status).toBe(200);
+    expect([200, 403]).toContain(r.status);
+    const settled = await db().gameRound.findUniqueOrThrow({ where: { id: roundId } });
+    expect(settled.status === "SETTLED" ? r.status : 403).toBe(r.status);
+    await assertLedgerInvariants(sessionId);
+  });
+
+  it("snapshot có ranking do server tính (net → số dư → join sớm)", async () => {
+    const { host, others, sessionId } = await openTable(3);
+    const roundId = await openRound(host, sessionId);
+    await placeBet(others[1], roundId, "ca", 10);
+    const r = await call(current, "GET", "/api/sessions/current", { cookie: host.cookie });
+    // others[1] đang có 10 xu trong cược chưa lắc → số dư 90 → xếp cuối.
+    expect(r.body.snapshot.ranking).toEqual([host.id, others[0].id, others[1].id]);
+    expect(r.body.online.length).toBeGreaterThan(0);
+  });
+});

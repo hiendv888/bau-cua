@@ -55,12 +55,27 @@ export type AppConfig = {
 
 let cached: { env: NodeJS.ProcessEnv; config: AppConfig } | null = null;
 
+export function looksLikeSecretKey(key: string | undefined): boolean {
+  if (!key) return false;
+  if (key.startsWith("sb_secret_")) return true;
+  const parts = key.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as { role?: unknown };
+    return payload.role === "service_role";
+  } catch {
+    return false;
+  }
+}
+
 export function parseConfig(env: NodeJS.ProcessEnv): AppConfig {
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
     throw new ConfigError([...new Set(parsed.error.issues.map((i) => String(i.path[0])))]);
   }
   const e = parsed.data;
+  // Anon key nằm trong bundle client: lỡ dán service key/secret key vào đây là lộ quyền ghi DB (review bảo mật #11).
+  if (looksLikeSecretKey(env.NEXT_PUBLIC_SUPABASE_ANON_KEY)) throw new ConfigError(["NEXT_PUBLIC_SUPABASE_ANON_KEY"]);
   return {
     databaseUrl: e.DATABASE_URL,
     databaseCaCert: e.DATABASE_CA_CERT,

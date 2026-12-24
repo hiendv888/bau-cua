@@ -28,13 +28,15 @@ export async function loadSummary(db: Db, sessionId: string): Promise<SessionSum
     },
   });
   if (!s) throw new AppError("SESSION_NOT_FOUND");
-  const [bets, roundsPlayed] = await Promise.all([
+  const [bets, roundsPlayed, pending] = await Promise.all([
     db.bet.findMany({
       where: { round: { sessionId }, status: { in: ["WON", "LOST"] } },
       select: { playerId: true, amount: true, status: true, payout: true, round: { select: { roundNumber: true } } },
     }),
     db.gameRound.count({ where: { sessionId, status: "SETTLED" } }),
+    db.bet.groupBy({ by: ["playerId"], where: { round: { sessionId }, status: "PLACED" }, _sum: { amount: true } }),
   ]);
+  const pendingOf = new Map(pending.map((g) => [g.playerId, g._sum.amount ?? 0]));
   const players = s.players.map((sp) => ({
     playerId: sp.playerId,
     nickname: sp.player.nickname,
@@ -42,6 +44,7 @@ export async function loadSummary(db: Db, sessionId: string): Promise<SessionSum
     startingBalance: sp.startingBalance,
     balance: sp.balance,
     joinedAt: sp.joinedAt.toISOString(),
+    pendingStake: pendingOf.get(sp.playerId) ?? 0,
   }));
   const ranking = computePlayerStats(
     players,
@@ -81,7 +84,7 @@ export type SessionListItem = {
 };
 
 /** Lịch sử các xới, mới nhất trước (FR-STAT-005). */
-export async function listSessions(db: Db, take = 60): Promise<SessionListItem[]> {
+export async function listSessions(db: Db, take = 400): Promise<SessionListItem[]> {
   const sessions = await db.gameSession.findMany({
     orderBy: { gameDate: "desc" },
     take,
@@ -114,7 +117,7 @@ export async function myLedger(db: Db, sessionId: string, playerId: string): Pro
   const rows = await db.coinTransaction.findMany({
     where: { sessionId, playerId },
     orderBy: { id: "desc" },
-    take: 300,
+    take: 2000,
     select: { id: true, type: true, amount: true, balanceAfter: true, createdAt: true, round: { select: { roundNumber: true } } },
   });
   return rows.map((r) => ({

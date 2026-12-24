@@ -30,6 +30,7 @@ export const ERROR_CATALOG = {
   INVALID_PIN: { status: 422, message: "PIN gồm đúng 4 chữ số." },
   TARGET_NOT_JOINED: { status: 422, message: "Người nhận chưa vào xới." },
   INVALID_TARGET: { status: 422, message: "Người nhận không hợp lệ." },
+  IDEMPOTENCY_MISMATCH: { status: 422, message: "Mã yêu cầu đã dùng cho một cược khác." },
   RATE_LIMITED: { status: 429, message: "Thử quá nhiều lần. Vui lòng đợi ít phút." },
   INTERNAL_ERROR: { status: 500, message: "Đã có lỗi xảy ra. Vui lòng thử lại." },
   SERVICE_UNAVAILABLE: { status: 503, message: "Dịch vụ tạm thời không khả dụng." },

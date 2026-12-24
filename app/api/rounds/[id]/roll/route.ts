@@ -10,5 +10,5 @@ export const POST = withApi<{ id: string }>(async ({ req, params }) => {
   const db = getDb();
   const actor = await requirePlayer(req, db);
   const out = await rollRound(db, actor.playerId, pathId(params.id, "ROUND_NOT_FOUND"));
-  return snapshotResponse(db, out.sessionId, { alreadySettled: out.alreadySettled });
+  return snapshotResponse(db, out.sessionId, { extra: { alreadySettled: out.alreadySettled }, changed: !out.alreadySettled });
 });

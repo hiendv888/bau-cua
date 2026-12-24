@@ -27,9 +27,10 @@ export async function getCurrentSessionId(db: Db, now = new Date()): Promise<str
 /** Tạo xới hôm nay; người tạo là host và được join ngay (A5). */
 export async function createSession(db: Db, actorId: string, rules: GameRules, now = new Date()): Promise<string> {
   const gameDate = dateOnly(vnDate(now));
+  // Cùng thứ tự kiểm như đường tuần tự: còn xới chưa kết thúc được báo trước (review spec #11).
   const conflict = async (): Promise<AppError> => {
-    const today = await db.gameSession.findUnique({ where: { gameDate }, select: { id: true } });
-    return new AppError(today ? "SESSION_EXISTS_TODAY" : "UNFINISHED_SESSION");
+    const unfinished = await db.gameSession.findFirst({ where: { status: { not: "FINISHED" } }, select: { id: true } });
+    return new AppError(unfinished ? "UNFINISHED_SESSION" : "SESSION_EXISTS_TODAY");
   };
   try {
     const id = await db.$transaction(async (tx) => {
@@ -65,7 +66,7 @@ export async function startSession(db: Db, actorId: string, sessionId: string) {
     return { result: null, changed: true };
   });
   if (out.changed) log.info("session.started", { sessionId, playerId: actorId });
-  return { sessionId, version: out.version };
+  return { sessionId, version: out.version, changed: out.changed };
 }
 
 /** Join idempotent: lần đầu nhận 100 xu (ledger INITIAL), lần sau trả bản ghi cũ. */

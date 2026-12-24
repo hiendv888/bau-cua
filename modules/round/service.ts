@@ -53,7 +53,7 @@ export async function lockRound(db: Db, actorId: string, roundId: string) {
     return { result: null, changed: true };
   });
   if (out.changed) log.info("round.locked", { sessionId, roundId, playerId: actorId });
-  return { sessionId, roundId, version: out.version };
+  return { sessionId, roundId, version: out.version, changed: out.changed };
 }
 
 /**

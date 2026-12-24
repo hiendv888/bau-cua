@@ -8,6 +8,8 @@ export type StatPlayer = {
   startingBalance: number;
   balance: number;
   joinedAt: string;
+  /** Xu đang nằm trong cược chưa lắc (tổng kết tạm tính) — vẫn là của người chơi. */
+  pendingStake?: number;
 };
 
 export type StatBet = { playerId: string; roundNumber: number; amount: number; status: string; payout: number | null };
@@ -62,7 +64,7 @@ export function computePlayerStats(players: readonly StatPlayer[], bets: readonl
     return {
       ...p,
       rank: 0,
-      net: p.balance - p.startingBalance,
+      net: p.balance + (p.pendingStake ?? 0) - p.startingBalance,
       totalBet: mine.reduce((s, b) => s + b.amount, 0),
       totalReturned: mine.reduce((s, b) => s + (b.payout ?? 0), 0),
       totalWon: mine.filter((b) => b.status === "WON").reduce((s, b) => s + (b.payout ?? 0) - b.amount, 0),
@@ -114,6 +116,6 @@ export type SummaryTotals = {
 
 export function computeTotals(players: readonly StatPlayer[]): SummaryTotals {
   const totalStarting = players.reduce((s, p) => s + p.startingBalance, 0);
-  const totalCurrent = players.reduce((s, p) => s + p.balance, 0);
+  const totalCurrent = players.reduce((s, p) => s + p.balance + (p.pendingStake ?? 0), 0);
   return { players: players.length, totalStarting, totalCurrent, houseNet: totalStarting - totalCurrent };
 }

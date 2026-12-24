@@ -16,7 +16,11 @@ export const POST = withApi<{ id: string }>(async ({ req, params }) => {
   const roundId = pathId(params.id, "ROUND_NOT_FOUND");
   const body = await parseJson(req, placeSchema);
   const out = await placeBet(db, actor.playerId, { roundId, ...body }, gameRules().maxBetPerRound);
-  return snapshotResponse(db, out.sessionId, { duplicate: out.duplicate }, { status: out.duplicate ? 200 : 201 });
+  return snapshotResponse(db, out.sessionId, {
+    extra: { duplicate: out.duplicate },
+    init: { status: out.duplicate ? 200 : 201 },
+    changed: !out.duplicate,
+  });
 });
 
 export const DELETE = withApi<{ id: string }>(async ({ req, params }) => {
@@ -25,5 +29,5 @@ export const DELETE = withApi<{ id: string }>(async ({ req, params }) => {
   const roundId = pathId(params.id, "ROUND_NOT_FOUND");
   const { animal } = parseQuery(req, cancelSchema);
   const out = await cancelBets(db, actor.playerId, roundId, animal);
-  return snapshotResponse(db, out.sessionId, { cancelled: out.cancelled });
+  return snapshotResponse(db, out.sessionId, { extra: { cancelled: out.cancelled }, changed: out.cancelled > 0 });
 });

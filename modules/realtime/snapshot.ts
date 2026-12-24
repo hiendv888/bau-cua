@@ -40,6 +40,8 @@ export type TableSnapshot = {
     onlineWindowSeconds: number;
   };
   players: SnapshotPlayer[];
+  /** playerId theo thứ hạng (net giảm dần → số dư → join sớm) — client không tự xếp hạng (R2). */
+  ranking: string[];
   round: RoundView | null;
   recentRounds: { number: number; dice: Animal[] }[];
 };
@@ -101,6 +103,14 @@ export async function buildSnapshot(db: Db, sessionId: string, rules: SnapshotRu
           joinedAt: sp.joinedAt.toISOString(),
           lastSeenAt: sp.player.lastSeenAt?.toISOString() ?? null,
         })),
+        ranking: [...s.players]
+          .sort(
+            (a, b) =>
+              b.balance - b.startingBalance - (a.balance - a.startingBalance) ||
+              b.balance - a.balance ||
+              a.joinedAt.getTime() - b.joinedAt.getTime(),
+          )
+          .map((sp) => sp.playerId),
         round: current
           ? toRoundView(
               { ...current, dice: current.dice as Animal[] },

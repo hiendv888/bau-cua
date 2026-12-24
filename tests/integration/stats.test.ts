@@ -96,3 +96,17 @@ describe("stats", () => {
     expect(t2?.getTime()).toBe(t1?.getTime());
   });
 });
+
+describe("stats — bổ sung sau review 2026-12-24", () => {
+  beforeEach(resetDb);
+
+  it("tổng kết tạm tính: xu đang nằm trong cược chưa lắc vẫn tính là của người chơi", async () => {
+    const { host, others, sessionId } = await openTable(2);
+    const r = await openRound(host, sessionId);
+    await placeBet(others[0], r, "ca", 10);
+    const s = (await call(summary, "GET", "/x", { cookie: host.cookie, params: { id: sessionId } })).body.summary;
+    expect(s.provisional).toBe(true);
+    expect(s.ranking.find((x: { playerId: string }) => x.playerId === others[0].id).net).toBe(0);
+    expect(s.totals).toEqual({ players: 2, totalStarting: 200, totalCurrent: 200, houseNet: 0 });
+  });
+});

@@ -23,7 +23,7 @@
     "db:backup": "bash scripts/db-backup.sh",
     "hash-password": "tsx scripts/hash-password.ts",
     "scan:bundle": "node scripts/scan-bundle.mjs .next/static",
-    "vercel-build": "prisma migrate deploy && next build"
+    "vercel-build": "prisma migrate deploy && next build && node scripts/scan-bundle.mjs .next/static"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

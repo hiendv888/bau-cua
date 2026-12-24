@@ -5,7 +5,9 @@ import { loadSnapshot } from "@/lib/http/game";
 import { withApi } from "@/lib/http/handler";
 import { jsonOk } from "@/lib/http/response";
 import { requirePlayer } from "@/modules/auth/actor";
-import { touchPresence } from "@/modules/realtime/presence";
+import { onlinePlayers, touchPresence } from "@/modules/player/presence";
+import { ONLINE_WINDOW_SECONDS } from "@/modules/realtime/snapshot";
+import { snapshotVerifyKey } from "@/modules/realtime/server";
 import { getCurrentSessionId } from "@/modules/session/service";
 
 export const GET = withApi(async ({ req }) => {
@@ -13,7 +15,10 @@ export const GET = withApi(async ({ req }) => {
   const actor = await requirePlayer(req, db);
   await touchPresence(db, actor.playerId);
   const sessionId = await getCurrentSessionId(db);
-  const snapshot = sessionId ? await loadSnapshot(db, sessionId) : null;
+  const [snapshot, online] = await Promise.all([
+    sessionId ? loadSnapshot(db, sessionId) : Promise.resolve(null),
+    onlinePlayers(db, ONLINE_WINDOW_SECONDS),
+  ]);
   return jsonOk({
     snapshot,
     me: {
@@ -23,5 +28,8 @@ export const GET = withApi(async ({ req }) => {
       hasPin: actor.hasPin,
       joined: snapshot ? snapshot.players.some((p) => p.playerId === actor.playerId) : false,
     },
+    online,
+    // Khoá công khai để client verify snapshot broadcast (R11).
+    realtime: { verifyKey: snapshotVerifyKey() },
   });
 });

@@ -9,5 +9,5 @@ export const POST = withApi<{ id: string }>(async ({ req, params }) => {
   const db = getDb();
   const actor = await requirePlayer(req, db);
   const out = await lockRound(db, actor.playerId, pathId(params.id, "ROUND_NOT_FOUND"));
-  return snapshotResponse(db, out.sessionId);
+  return snapshotResponse(db, out.sessionId, { changed: out.changed });
 });

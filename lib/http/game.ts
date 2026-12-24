@@ -10,6 +10,7 @@ import { getPublisher } from "@/modules/realtime/server";
 import type { GameRules } from "@/modules/session/service";
 import { AppError, type ErrorCode } from "./errors";
 import { jsonOk } from "./response";
+import { log } from "@/lib/log";
 
 const uuid = z.uuid();
 
@@ -43,10 +44,18 @@ function schedulePublish(snapshot: TableSnapshot): void {
 export async function snapshotResponse(
   db: Db,
   sessionId: string,
-  extra: Record<string, unknown> = {},
-  init?: ResponseInit,
+  opts: { extra?: Record<string, unknown>; init?: ResponseInit; changed?: boolean } = {},
 ): Promise<Response> {
-  const snapshot = await loadSnapshot(db, sessionId);
-  if (snapshot) schedulePublish(snapshot);
+  const { extra = {}, init, changed = true } = opts;
+  // Lệnh đã commit: lỗi khi dựng snapshot không được biến thành 500 (client tưởng thất bại rồi bấm lại) — trả
+  // snapshot null, client tự poll lại (review spec #2).
+  let snapshot: TableSnapshot | null = null;
+  try {
+    snapshot = await loadSnapshot(db, sessionId);
+  } catch (err) {
+    log.error("snapshot.build_failed", { sessionId, errorName: err instanceof Error ? err.name : typeof err });
+  }
+  // Lệnh no-op (join lại, cược trùng, khoá lại, lắc trùng) không phát — không đốt quota realtime (review #7).
+  if (snapshot && changed) schedulePublish(snapshot);
   return jsonOk({ snapshot, ...extra }, init);
 }

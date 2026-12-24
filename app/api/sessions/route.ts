@@ -17,5 +17,5 @@ export const POST = withApi(async ({ req }) => {
   const db = getDb();
   const actor = await requirePlayer(req, db);
   const sessionId = await createSession(db, actor.playerId, gameRules());
-  return snapshotResponse(db, sessionId, {}, { status: 201 });
+  return snapshotResponse(db, sessionId, { init: { status: 201 } });
 });

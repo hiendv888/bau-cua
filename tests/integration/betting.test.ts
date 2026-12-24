@@ -127,3 +127,17 @@ describe("betting", () => {
     expect(balanceOf(r.body.snapshot, others[0].id)).toBe(95);
   });
 });
+
+describe("betting — bổ sung sau review 2026-12-24", () => {
+  beforeEach(resetDb);
+
+  it("cùng requestId nhưng khác con vật/số xu → IDEMPOTENCY_MISMATCH, không tạo cược", async () => {
+    const { host, sessionId } = await openTable(1);
+    const roundId = await openRound(host, sessionId);
+    const rid = newRequestId();
+    await placeBet(host, roundId, "ca", 5, rid);
+    expect((await placeBet(host, roundId, "ga", 5, rid)).body.error.code).toBe("IDEMPOTENCY_MISMATCH");
+    expect((await placeBet(host, roundId, "ca", 10, rid)).body.error.code).toBe("IDEMPOTENCY_MISMATCH");
+    expect(await db().bet.count({ where: { roundId } })).toBe(1);
+  });
+});
