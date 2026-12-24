@@ -24,8 +24,18 @@ function* walk(dir) {
  * @returns {{ file: string; rule: string; name?: string }[]}
  */
 export function scanDirectory(dir, env = process.env) {
+  // Giá trị đã công khai có chủ đích qua NEXT_PUBLIC_* (vd anon key Supabase, cũng nằm ở SUPABASE_ANON_KEY) không
+  // phải secret — bỏ qua để không báo động giả.
+  const publicValues = new Set(
+    Object.entries(env)
+      .filter(([k, v]) => k.startsWith("NEXT_PUBLIC_") && typeof v === "string" && v.length > 0)
+      .map(([, v]) => v),
+  );
   const values = Object.entries(env)
-    .filter(([k, v]) => SECRET_ENV.test(k) && !k.startsWith("NEXT_PUBLIC_") && typeof v === "string" && v.length >= 16)
+    .filter(
+      ([k, v]) =>
+        SECRET_ENV.test(k) && !k.startsWith("NEXT_PUBLIC_") && typeof v === "string" && v.length >= 16 && !publicValues.has(v),
+    )
     .map(([k, v]) => ({ name: k, value: v }));
   const hits = [];
   for (const file of walk(dir)) {
