@@ -1,0 +1,27 @@
+{
+  "note": "Hai cược cùng con vật được trả riêng từng cược",
+  "kind": "round",
+  "players": [
+    {
+      "id": "bo-gia",
+      "startingBalance": 100
+    }
+  ],
+  "bets": [
+    {
+      "player": "bo-gia",
+      "animal": "nai",
+      "amount": 10
+    },
+    {
+      "player": "bo-gia",
+      "animal": "nai",
+      "amount": 1
+    }
+  ],
+  "dice": [
+    "nai",
+    "bau",
+    "cua"
+  ]
+}

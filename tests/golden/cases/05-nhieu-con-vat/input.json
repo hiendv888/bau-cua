@@ -1,0 +1,32 @@
+{
+  "note": "Một người cược 3 con vật trong một lượt",
+  "kind": "round",
+  "players": [
+    {
+      "id": "bo-gia",
+      "startingBalance": 100
+    }
+  ],
+  "bets": [
+    {
+      "player": "bo-gia",
+      "animal": "ca",
+      "amount": 5
+    },
+    {
+      "player": "bo-gia",
+      "animal": "ga",
+      "amount": 2
+    },
+    {
+      "player": "bo-gia",
+      "animal": "tom",
+      "amount": 1
+    }
+  ],
+  "dice": [
+    "ca",
+    "ca",
+    "ga"
+  ]
+}

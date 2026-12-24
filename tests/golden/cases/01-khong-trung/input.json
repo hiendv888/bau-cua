@@ -1,0 +1,22 @@
+{
+  "note": "DOC §3.1 — đặt 10 xu vào Cá, không có Cá",
+  "kind": "round",
+  "players": [
+    {
+      "id": "bo-gia",
+      "startingBalance": 100
+    }
+  ],
+  "bets": [
+    {
+      "player": "bo-gia",
+      "animal": "ca",
+      "amount": 10
+    }
+  ],
+  "dice": [
+    "ga",
+    "ga",
+    "tom"
+  ]
+}

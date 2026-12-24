@@ -1,0 +1,16 @@
+{
+  "bets": [
+    {
+      "status": "WON",
+      "matchCount": 3,
+      "payout": 40
+    }
+  ],
+  "net": {
+    "bo-gia": 30
+  },
+  "balances": {
+    "bo-gia": 130
+  },
+  "houseNet": -30
+}

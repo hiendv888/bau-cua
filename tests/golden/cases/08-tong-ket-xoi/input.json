@@ -1,0 +1,122 @@
+{
+  "note": "Tổng kết 4 lượt, 3 người — xếp hạng, danh hiệu, nhà cái",
+  "kind": "summary",
+  "players": [
+    {
+      "id": "a",
+      "nickname": "Sếp Tổng",
+      "startingBalance": 100,
+      "joinedAt": "2026-12-24T01:00:00Z"
+    },
+    {
+      "id": "b",
+      "nickname": "Bố Già",
+      "startingBalance": 100,
+      "joinedAt": "2026-12-24T01:01:00Z"
+    },
+    {
+      "id": "c",
+      "nickname": "Thánh Nhọ",
+      "startingBalance": 100,
+      "joinedAt": "2026-12-24T01:02:00Z"
+    }
+  ],
+  "rounds": [
+    {
+      "dice": [
+        "ca",
+        "ca",
+        "ga"
+      ],
+      "bets": [
+        {
+          "player": "a",
+          "animal": "ca",
+          "amount": 10
+        },
+        {
+          "player": "b",
+          "animal": "ga",
+          "amount": 5
+        },
+        {
+          "player": "c",
+          "animal": "tom",
+          "amount": 10
+        }
+      ]
+    },
+    {
+      "dice": [
+        "bau",
+        "nai",
+        "cua"
+      ],
+      "bets": [
+        {
+          "player": "a",
+          "animal": "bau",
+          "amount": 5
+        },
+        {
+          "player": "b",
+          "animal": "bau",
+          "amount": 2
+        },
+        {
+          "player": "c",
+          "animal": "ga",
+          "amount": 10
+        }
+      ]
+    },
+    {
+      "dice": [
+        "tom",
+        "tom",
+        "tom"
+      ],
+      "bets": [
+        {
+          "player": "a",
+          "animal": "ca",
+          "amount": 5
+        },
+        {
+          "player": "b",
+          "animal": "tom",
+          "amount": 1
+        },
+        {
+          "player": "c",
+          "animal": "cua",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "dice": [
+        "ga",
+        "cua",
+        "nai"
+      ],
+      "bets": [
+        {
+          "player": "a",
+          "animal": "ga",
+          "amount": 2
+        },
+        {
+          "player": "b",
+          "animal": "ca",
+          "amount": 1
+        },
+        {
+          "player": "c",
+          "animal": "cua",
+          "amount": 5
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "ranking": [
+    {
+      "player": "a",
+      "net": 22,
+      "rounds": 4,
+      "roundsWon": 3,
+      "winRate": 0.75,
+      "biggestWin": 20,
+      "totalBet": 22,
+      "blankRounds": 1
+    },
+    {
+      "player": "b",
+      "net": 9,
+      "rounds": 4,
+      "roundsWon": 3,
+      "winRate": 0.75,
+      "biggestWin": 5,
+      "totalBet": 9,
+      "blankRounds": 1
+    },
+    {
+      "player": "c",
+      "net": -20,
+      "rounds": 4,
+      "roundsWon": 1,
+      "winRate": 0.25,
+      "biggestWin": 5,
+      "totalBet": 30,
+      "blankRounds": 3
+    }
+  ],
+  "titles": {
+    "king": "a",
+    "shark": "a",
+    "lucky": "a",
+    "tycoon": "c",
+    "sponsor": "c",
+    "offering": "c"
+  },
+  "totals": {
+    "players": 3,
+    "totalStarting": 300,
+    "totalCurrent": 311,
+    "houseNet": -11
+  },
+  "_why": "Tính tay theo A15: a +20/+5/−5/+2, b +5/+2/+3/−1, c −10/−10/−5/+5. Thần may mắn: a và b cùng 0.75 → a join trước."
+}

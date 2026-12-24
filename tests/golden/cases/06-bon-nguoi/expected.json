@@ -1,0 +1,37 @@
+{
+  "bets": [
+    {
+      "status": "WON",
+      "matchCount": 2,
+      "payout": 30
+    },
+    {
+      "status": "LOST",
+      "matchCount": 0,
+      "payout": 0
+    },
+    {
+      "status": "WON",
+      "matchCount": 1,
+      "payout": 10
+    },
+    {
+      "status": "LOST",
+      "matchCount": 0,
+      "payout": 0
+    }
+  ],
+  "net": {
+    "bo-gia": 20,
+    "thanh-nho": -5,
+    "dev-e": 5,
+    "sep-tong": -10
+  },
+  "balances": {
+    "bo-gia": 120,
+    "thanh-nho": 95,
+    "dev-e": 105,
+    "sep-tong": 90
+  },
+  "houseNet": -10
+}

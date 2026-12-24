@@ -1,0 +1,49 @@
+{
+  "note": "4 người như ví dụ DOC §3.1, một bộ xúc xắc thật Cá-Cá-Cua",
+  "kind": "round",
+  "players": [
+    {
+      "id": "bo-gia",
+      "startingBalance": 100
+    },
+    {
+      "id": "thanh-nho",
+      "startingBalance": 100
+    },
+    {
+      "id": "dev-e",
+      "startingBalance": 100
+    },
+    {
+      "id": "sep-tong",
+      "startingBalance": 100
+    }
+  ],
+  "bets": [
+    {
+      "player": "bo-gia",
+      "animal": "ca",
+      "amount": 10
+    },
+    {
+      "player": "thanh-nho",
+      "animal": "ga",
+      "amount": 5
+    },
+    {
+      "player": "dev-e",
+      "animal": "cua",
+      "amount": 5
+    },
+    {
+      "player": "sep-tong",
+      "animal": "bau",
+      "amount": 10
+    }
+  ],
+  "dice": [
+    "ca",
+    "ca",
+    "cua"
+  ]
+}

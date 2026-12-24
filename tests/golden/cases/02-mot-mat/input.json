@@ -1,0 +1,22 @@
+{
+  "note": "DOC §3.1 bảng chính — 1 Cá → +10 (A15)",
+  "kind": "round",
+  "players": [
+    {
+      "id": "bo-gia",
+      "startingBalance": 100
+    }
+  ],
+  "bets": [
+    {
+      "player": "bo-gia",
+      "animal": "ca",
+      "amount": 10
+    }
+  ],
+  "dice": [
+    "ca",
+    "ga",
+    "tom"
+  ]
+}
