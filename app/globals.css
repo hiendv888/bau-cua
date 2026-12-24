@@ -1,2 +1,146 @@
-/* Implements: FR-UI-004, FR-UI-008 — token màu chiếu Bầu Cua ngày Tết (đỏ son, vàng kim, kem). */
+/* Implements: FR-UI-004, FR-UI-006, FR-UI-008, FR-UI-013 — token màu chiếu Bầu Cua ngày Tết (đỏ son, vàng kim,
+ * kem), keyframes hiệu ứng, xúc xắc 3D. Chỉ animate transform/opacity (NFR-PERF-003); reduced motion tắt chuyển động. */
 @import "tailwindcss";
+
+@theme {
+  --color-felt: #8b1116;
+  --color-felt-deep: #5e0a0e;
+  --color-felt-dark: #3a0508;
+  --color-lacquer: #b3141b;
+  --color-gold: #f4c95d;
+  --color-gold-soft: #ffe3a1;
+  --color-gold-deep: #c98d1e;
+  --color-cream: #fff4dc;
+  --color-cream-deep: #f1dcaf;
+  --color-ink: #3b1d0e;
+  --color-ink-soft: #6b4a32;
+  --color-jade: #34d399;
+  --color-win: #7cf29c;
+  --color-lose: #ffb4a8;
+  --color-chip-1: #2563eb;
+  --color-chip-2: #15803d;
+  --color-chip-5: #c2410c;
+  --color-chip-10: #111827;
+
+  --font-body: var(--font-be-vietnam), system-ui, sans-serif;
+  --font-display: var(--font-lobster), var(--font-be-vietnam), cursive;
+
+  --animate-bounce-in: bounce-in 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --animate-shake: bowl-shake 0.28s ease-in-out infinite;
+  --animate-pulse-glow: pulse-glow 1.4s ease-in-out infinite;
+  --animate-float-up: float-up 1.6s ease-out forwards;
+}
+
+@keyframes bounce-in {
+  0% { transform: scale(0.3); opacity: 0; }
+  60% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+@keyframes bowl-shake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  20% { transform: translate(-6px, -3px) rotate(-4deg); }
+  40% { transform: translate(5px, 2px) rotate(3deg); }
+  60% { transform: translate(-4px, 3px) rotate(-2deg); }
+  80% { transform: translate(6px, -2px) rotate(4deg); }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(244 201 93 / 0.7); }
+  50% { box-shadow: 0 0 0 10px rgb(244 201 93 / 0); }
+}
+
+@keyframes float-up {
+  0% { transform: translateY(0) scale(0.9); opacity: 0; }
+  15% { opacity: 1; transform: translateY(-6px) scale(1.1); }
+  100% { transform: translateY(-48px) scale(1); opacity: 0; }
+}
+
+@keyframes tumble {
+  0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+  100% { transform: rotateX(720deg) rotateY(540deg) rotateZ(360deg); }
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-color: var(--color-felt-dark);
+  background-image:
+    radial-gradient(circle at 50% 0%, rgb(179 20 27 / 0.55), transparent 60%),
+    radial-gradient(rgb(244 201 93 / 0.07) 1px, transparent 1.5px);
+  background-size: 100% 100%, 22px 22px;
+  color: var(--color-cream);
+  font-family: var(--font-body);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+/* Class tự định nghĩa nằm trong layer components để utility của Tailwind (vd lg:bg-none) ghi đè được. */
+@layer components {
+/* Khung viền vàng kiểu chiếu bạc Tết. */
+.gold-frame {
+  border: 2px solid var(--color-gold-deep);
+  box-shadow:
+    inset 0 0 0 2px rgb(255 227 161 / 0.35),
+    0 10px 30px rgb(0 0 0 / 0.35);
+}
+
+.felt {
+  background: radial-gradient(ellipse at 50% 40%, var(--color-felt) 0%, var(--color-felt-deep) 70%, var(--color-felt-dark) 100%);
+}
+
+/* Chip: đồng xu có răng cưa viền trắng. */
+.chip {
+  --chip-color: var(--color-chip-1);
+  background:
+    radial-gradient(circle, var(--chip-color) 0 52%, transparent 53%),
+    repeating-conic-gradient(var(--chip-color) 0 15deg, #fff 15deg 30deg);
+  border-radius: 9999px;
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.35), inset 0 0 0 2px rgb(255 255 255 / 0.25);
+}
+.chip-1 { --chip-color: var(--color-chip-1); }
+.chip-2 { --chip-color: var(--color-chip-2); }
+.chip-5 { --chip-color: var(--color-chip-5); }
+.chip-10 { --chip-color: var(--color-chip-10); }
+
+/* Xúc xắc 3D: khối 6 mặt, quay tới mặt đích bằng biến --rx/--ry. */
+.die-scene {
+  perspective: 600px;
+}
+.die {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx, -18deg)) rotateY(var(--ry, 24deg));
+  transition: transform 0.65s cubic-bezier(0.2, 0.9, 0.25, 1.15);
+}
+.die.tumbling {
+  animation: tumble 0.6s linear infinite;
+  transition: none;
+}
+.die-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #fffdf6, #f1e6cc);
+  border: 2px solid #d8c49a;
+  border-radius: 18%;
+  backface-visibility: hidden;
+  box-shadow: inset 0 0 8px rgb(59 29 14 / 0.18);
+}
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
