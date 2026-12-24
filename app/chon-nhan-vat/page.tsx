@@ -35,7 +35,7 @@ export default function ChoosePlayerPage() {
       });
   }, [router]);
 
-  async function choose(body: { nickname: string; avatar: string; pin?: string }) {
+  async function choose(body: { nickname: string; avatar: string; pin?: string; mode: "create" | "claim" }) {
     setBusy(true);
     setError(null);
     try {
@@ -80,7 +80,7 @@ export default function ChoosePlayerPage() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => (p.hasPin ? setClaiming(p) : choose({ nickname: p.nickname, avatar: p.avatar }))}
+                  onClick={() => (p.hasPin ? setClaiming(p) : choose({ nickname: p.nickname, avatar: p.avatar, mode: "claim" }))}
                   className="gold-frame flex w-full flex-col items-center gap-1 rounded-2xl bg-cream px-2 py-3 text-ink transition hover:-translate-y-0.5"
                 >
                   <span className="text-4xl" aria-hidden>
@@ -101,7 +101,7 @@ export default function ChoosePlayerPage() {
           className="mt-3 space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            void choose({ nickname, avatar, ...(pin ? { pin } : {}) });
+            void choose({ nickname, avatar, mode: "create", ...(pin ? { pin } : {}) });
           }}
         >
           <div>
@@ -177,7 +177,7 @@ export default function ChoosePlayerPage() {
           onSubmit={async (e) => {
             e.preventDefault();
             if (!claiming) return;
-            const code = await choose({ nickname: claiming.nickname, avatar: claiming.avatar, pin: claimPin });
+            const code = await choose({ nickname: claiming.nickname, avatar: claiming.avatar, pin: claimPin, mode: "claim" });
             if (code) setClaimPin("");
           }}
           className="space-y-4"

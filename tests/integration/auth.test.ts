@@ -64,3 +64,12 @@ describe("auth", () => {
     expect(out.headers.get("set-cookie")).toMatch(/^bc_session=; .*Max-Age=0/);
   });
 });
+
+describe("login rate limit song song (review #2)", () => {
+  beforeEach(resetDb);
+  it("40 lần đăng nhập sai song song → tối đa 10 lần được kiểm", async () => {
+    const res = await Promise.all(Array.from({ length: 40 }, (_, i) => call(login, "POST", "/api/auth/login", { body: { username: "team", password: `sai${i}` } })));
+    expect(res.filter((r) => r.status === 401).length).toBeLessThanOrEqual(10);
+    expect(res.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(30);
+  });
+});

@@ -61,3 +61,32 @@ describe("schema constraints", () => {
     expect(rows[0].ok).toBe(false);
   });
 });
+
+describe("schema hardening (review 2026-12-24)", () => {
+  beforeEach(resetDb);
+
+  it("lượt SETTLED với dice NULL bị chặn (NOT NULL)", async () => {
+    const { p, s } = await seedSession();
+    await expect(
+      db().$executeRawUnsafe(
+        `INSERT INTO "game_rounds" ("id","session_id","round_number","status","dice","started_by_id") VALUES (gen_random_uuid(), '${s.id}', 1, 'SETTLED', NULL, '${p.id}')`,
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("xới FINISHED: DB từ chối thêm lượt / cược / giao dịch", async () => {
+    const { p, s, sp } = await seedSession();
+    const r = await db().gameRound.create({ data: { sessionId: s.id, roundNumber: 1, startedById: p.id } });
+    await db().gameSession.update({ where: { id: s.id }, data: { status: "FINISHED" } });
+    await expect(db().gameRound.create({ data: { sessionId: s.id, roundNumber: 2, startedById: p.id } })).rejects.toThrow();
+    await expect(
+      db().bet.create({ data: { roundId: r.id, sessionPlayerId: sp.id, playerId: p.id, animal: "ca", amount: 5, requestId: crypto.randomUUID() } }),
+    ).rejects.toThrow();
+  });
+
+  it("sửa số dư lệch tổng ledger → commit bị từ chối", async () => {
+    const { sp } = await seedSession();
+    await expect(db().$executeRawUnsafe(`UPDATE "session_players" SET "balance" = 150 WHERE "id" = '${sp.id}'`)).rejects.toThrow();
+    expect((await db().sessionPlayer.findUniqueOrThrow({ where: { id: sp.id } })).balance).toBe(100);
+  });
+});

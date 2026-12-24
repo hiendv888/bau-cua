@@ -15,5 +15,8 @@ describe("nickname", () => {
     expect(isValidNickname("<script>")).toBe(false);
     expect(isValidNickname("Cá Mập 🦈")).toBe(false);
     expect(isValidNickname("...")).toBe(false);
+    expect(isValidNickname("Bố Già\u034F")).toBe(false); // ký tự vô hình
+    expect(isValidNickname("Bố Gіà")).toBe(false); // і Cyrillic
+    expect(isValidNickname("Đại Ca Đường Phố")).toBe(true);
   });
 });

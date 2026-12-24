@@ -67,3 +67,44 @@ describe("player", () => {
     expect(row.pinHash).toBeNull();
   });
 });
+
+describe("rate limit dưới tải song song (review #2)", () => {
+  beforeEach(resetDb);
+
+  it("60 lần thử PIN sai song song → tối đa 5 lần được kiểm, còn lại 429", async () => {
+    const c = await cookieFor();
+    await call(create, "POST", "/api/players", { cookie: c, body: { nickname: "Bố Già", avatar: "😎", pin: "1234" } });
+    const res = await Promise.all(
+      Array.from({ length: 60 }, () => call(create, "POST", "/api/players", { cookie: c, body: { nickname: "Bố Già", avatar: "😎", pin: "0000" } })),
+    );
+    const codes = res.map((r) => r.body.error.code);
+    expect(codes.filter((x) => x === "PIN_INVALID").length).toBeLessThanOrEqual(5);
+    expect(codes.filter((x) => x === "RATE_LIMITED").length).toBeGreaterThanOrEqual(55);
+  });
+});
+
+describe("player hardening (review 2026-12-24)", () => {
+  beforeEach(resetDb);
+
+  it("form tạo mới với nickname đã có → NICKNAME_TAKEN, không nhận lại ngầm", async () => {
+    const c = await cookieFor();
+    await call(create, "POST", "/api/players", { cookie: c, body: { nickname: "Dev Ế", avatar: "🤓" } });
+    const r = await call(create, "POST", "/api/players", { cookie: c, body: { nickname: "dev ế", avatar: "😎", pin: "1234", mode: "create" } });
+    expect(r.status).toBe(409);
+    expect(r.body.error.code).toBe("NICKNAME_TAKEN");
+  });
+
+  it("đặt PIN thu hồi cookie cũ của nhân vật; người đổi nhận cookie mới", async () => {
+    const reg = await call(create, "POST", "/api/players", { cookie: await cookieFor(), body: { nickname: "Bố Già", avatar: "😎" } });
+    const id = reg.body.player.id;
+    // Cookie cũ (phát 1 phút trước) — như máy của người đã "nhận" nhân vật khi chưa có PIN.
+    const { SESSION_COOKIE, newSessionPayload, signSession } = await import("@/modules/auth/session-cookie");
+    const old = `${SESSION_COOKIE}=${await signSession(newSessionPayload(id, Math.floor(Date.now() / 1000) - 60), process.env.SESSION_SECRET as string)}`;
+    const set = await call(updateMe, "PATCH", "/api/players/me", { cookie: old, body: { pin: "2468" } });
+    expect(set.status).toBe(200);
+    const fresh = (set.headers.get("set-cookie") ?? "").split(";")[0];
+    expect(fresh).toMatch(/^bc_session=/);
+    expect((await call(updateMe, "PATCH", "/api/players/me", { cookie: old, body: { avatar: "🐯" } })).body.error.code).toBe("PLAYER_REQUIRED");
+    expect((await call(updateMe, "PATCH", "/api/players/me", { cookie: fresh, body: { avatar: "🐯" } })).status).toBe(200);
+  });
+});

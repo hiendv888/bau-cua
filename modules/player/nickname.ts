@@ -1,5 +1,7 @@
 // Implements: FR-PLAY-001, FR-SEC-005 — chuẩn hoá và kiểm nickname; khoá unique không phân biệt hoa thường.
-const ALLOWED = /^[\p{L}\p{M}\p{N} .\-_']+$/u;
+// Chỉ chữ Latin (gồm tiếng Việt dạng NFC dựng sẵn), chữ số thập phân, khoảng trắng, .-_' — chặn ký tự vô hình
+// (U+034F…) và chữ khác hệ trông giống Latin (Cyrillic і…) dùng để giả danh (review 2026-12-24 #4).
+const ALLOWED = /^[\p{Script=Latin}\p{Nd} .\-_']+$/u;
 
 /** NFC, trim, gộp khoảng trắng. */
 export function cleanNickname(raw: string): string {

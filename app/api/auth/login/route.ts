@@ -9,7 +9,7 @@ import { jsonOk } from "@/lib/http/response";
 import { log } from "@/lib/log";
 import { readMember, sessionCookieHeader } from "@/modules/auth/actor";
 import { verifySecret } from "@/modules/auth/password";
-import { LOGIN_RULE, blockedFor, clearFailures, hashedKey, recordFailure } from "@/modules/security/rate-limit";
+import { LOGIN_RULE, clearAttempts, consumeAttempt, hashedKey } from "@/modules/security/rate-limit";
 
 const bodySchema = z.object({ username: z.string().max(100), password: z.string().max(200) });
 
@@ -24,19 +24,19 @@ export const POST = withApi(async ({ req, ip }) => {
   const cfg = getConfig();
   const db = getDb();
   const key = hashedKey("login", ip, cfg.sessionSecret);
-  const wait = await blockedFor(db, key, LOGIN_RULE);
-  if (wait !== null) {
+  // Giữ chỗ lượt thử trước khi kiểm (chống race song song).
+  const attempt = await consumeAttempt(db, key, LOGIN_RULE);
+  if (!attempt.allowed) {
     log.warn("auth.login", { result: "limited" });
-    throw new AppError("RATE_LIMITED", { retryAfterSec: wait });
+    throw new AppError("RATE_LIMITED", { retryAfterSec: attempt.retryAfterSec });
   }
   const userOk = sameText(body.username, cfg.sharedLogin.username);
   const passOk = await verifySecret(body.password, cfg.sharedLogin.passwordHash);
   if (!userOk || !passOk) {
-    await recordFailure(db, key, LOGIN_RULE);
     log.warn("auth.login", { result: "denied" });
     throw new AppError("INVALID_CREDENTIALS");
   }
-  await clearFailures(db, key);
+  await clearAttempts(db, key);
   // Đăng nhập lại trên máy đã chọn nhân vật thì giữ nhân vật.
   const pid = (await readMember(req))?.playerId ?? undefined;
   log.info("auth.login", { result: "ok" });

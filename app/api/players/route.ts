@@ -10,6 +10,7 @@ const bodySchema = z.object({
   nickname: z.string().max(60),
   avatar: z.string().max(16),
   pin: z.string().max(8).optional(),
+  mode: z.enum(["create", "claim"]).optional(),
 });
 
 export const GET = withApi(async ({ req }) => {

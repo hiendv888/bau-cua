@@ -62,6 +62,8 @@ model Player {
   nicknameKey String    @unique @map("nickname_key") @db.VarChar(40)
   avatar      String    @db.VarChar(16)
   pinHash     String?   @map("pin_hash")
+  /// Mốc đặt/đổi/xoá PIN — cookie phát trước mốc này mất quyền dùng nhân vật (review 2026-12-24).
+  pinChangedAt DateTime? @map("pin_changed_at") @db.Timestamptz(3)
   lastSeenAt  DateTime? @map("last_seen_at") @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 

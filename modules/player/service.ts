@@ -5,7 +5,7 @@ import { isUniqueViolation } from "@/lib/db-errors";
 import { AppError } from "@/lib/http/errors";
 import { hashSecret, verifySecret } from "@/modules/auth/password";
 import { cryptoRandom, type RandomSource } from "@/modules/game/random";
-import { PIN_RULE, blockedFor, clearFailures, recordFailure } from "@/modules/security/rate-limit";
+import { PIN_RULE, clearAttempts, consumeAttempt } from "@/modules/security/rate-limit";
 import { isAvatar } from "./avatars";
 import { NICKNAME_SUGGESTIONS, cleanNickname, isValidNickname, nicknameKey } from "./nickname";
 
@@ -33,18 +33,20 @@ function toPublic(p: PlayerRow): PublicPlayer {
 
 const PLAYER_SELECT = { id: true, nickname: true, avatar: true, pinHash: true, lastSeenAt: true } as const;
 
+/** Mốc PIN tính theo giây (cookie `iat` là giây) — cookie phát trước mốc này hết hiệu lực. */
+function pinEpoch(now = new Date()): Date {
+  return new Date(Math.floor(now.getTime() / 1000) * 1000);
+}
+
 /** Kiểm PIN có rate limit theo nhân vật (5 lần sai/15 phút). */
 async function checkPin(db: Db, player: PlayerRow, pin: string | undefined): Promise<void> {
   if (!player.pinHash) return;
   if (!pin) throw new AppError("PIN_REQUIRED");
   const key = `pin:${player.id}`;
-  const wait = await blockedFor(db, key, PIN_RULE);
-  if (wait !== null) throw new AppError("RATE_LIMITED", { retryAfterSec: wait });
-  if (!(await verifySecret(pin, player.pinHash))) {
-    await recordFailure(db, key, PIN_RULE);
-    throw new AppError("PIN_INVALID");
-  }
-  await clearFailures(db, key);
+  const attempt = await consumeAttempt(db, key, PIN_RULE);
+  if (!attempt.allowed) throw new AppError("RATE_LIMITED", { retryAfterSec: attempt.retryAfterSec });
+  if (!(await verifySecret(pin, player.pinHash))) throw new AppError("PIN_INVALID");
+  await clearAttempts(db, key);
 }
 
 export async function listPlayers(db: Db): Promise<PublicPlayer[]> {
@@ -69,7 +71,8 @@ export async function suggestNicknames(db: Db, count = 6, rng: RandomSource = cr
   return free.slice(0, count);
 }
 
-export type CreateOrClaimInput = { nickname: string; avatar: string; pin?: string };
+/** `create`: form tạo mới — nickname đã có thì báo trùng, không nhận lại ngầm (review #5). `claim`: chọn nhân vật có sẵn. */
+export type CreateOrClaimInput = { nickname: string; avatar: string; pin?: string; mode?: "create" | "claim" };
 
 /** Tạo nhân vật mới, hoặc nhận lại nhân vật cùng nickname (cần PIN nếu có) — A7. */
 export async function createOrClaimPlayer(
@@ -83,6 +86,7 @@ export async function createOrClaimPlayer(
   const claim = async (): Promise<{ player: PublicPlayer; created: boolean } | null> => {
     const existing = await db.player.findUnique({ where: { nicknameKey: key }, select: PLAYER_SELECT });
     if (!existing) return null;
+    if (input.mode === "create") throw new AppError("NICKNAME_TAKEN");
     await checkPin(db, existing, input.pin);
     return { player: toPublic(existing), created: false };
   };
@@ -117,7 +121,7 @@ export type UpdateMeInput = { avatar?: string; pin?: string; currentPin?: string
 export async function updatePlayer(db: Db, playerId: string, input: UpdateMeInput): Promise<PublicPlayer> {
   const player = await db.player.findUnique({ where: { id: playerId }, select: PLAYER_SELECT });
   if (!player) throw new AppError("PLAYER_NOT_FOUND");
-  const data: { avatar?: string; pinHash?: string | null } = {};
+  const data: { avatar?: string; pinHash?: string | null; pinChangedAt?: Date } = {};
   if (input.avatar !== undefined) {
     if (!isAvatar(input.avatar)) throw new AppError("INVALID_AVATAR");
     data.avatar = input.avatar;
@@ -127,6 +131,7 @@ export async function updatePlayer(db: Db, playerId: string, input: UpdateMeInpu
     // Đổi hoặc xoá PIN đã có phải nhập PIN hiện tại.
     await checkPin(db, player, input.currentPin);
     data.pinHash = input.removePin ? null : await hashSecret(input.pin as string);
+    data.pinChangedAt = pinEpoch();
   }
   if (Object.keys(data).length === 0) return toPublic(player);
   const updated = await db.player.update({ where: { id: playerId }, data, select: PLAYER_SELECT });

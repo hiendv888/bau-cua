@@ -5,12 +5,12 @@ import type { Db } from "@/lib/db";
 import { AppError } from "@/lib/http/errors";
 import { SESSION_COOKIE, newSessionPayload, readCookie, signSession, verifySession, SESSION_TTL_SECONDS } from "./session-cookie";
 
-export type Member = { playerId: string | null };
+export type Member = { playerId: string | null; issuedAt: number };
 export type PlayerActor = { playerId: string; nickname: string; avatar: string; hasPin: boolean };
 
 export async function readMember(req: Request): Promise<Member | null> {
   const payload = await verifySession(readCookie(req.headers.get("cookie"), SESSION_COOKIE), getConfig().sessionSecret);
-  return payload ? { playerId: payload.pid ?? null } : null;
+  return payload ? { playerId: payload.pid ?? null, issuedAt: payload.iat } : null;
 }
 
 /** Đã qua đăng nhập chung (chưa chắc chọn nhân vật). */
@@ -26,9 +26,11 @@ export async function requirePlayer(req: Request, db: Db): Promise<PlayerActor> 
   if (!m.playerId) throw new AppError("PLAYER_REQUIRED");
   const p = await db.player.findUnique({
     where: { id: m.playerId },
-    select: { id: true, nickname: true, avatar: true, pinHash: true },
+    select: { id: true, nickname: true, avatar: true, pinHash: true, pinChangedAt: true },
   });
   if (!p) throw new AppError("PLAYER_REQUIRED");
+  // Cookie phát trước lần đổi PIN gần nhất không còn dùng được nhân vật (review 2026-12-24 #3).
+  if (p.pinChangedAt && m.issuedAt < Math.floor(p.pinChangedAt.getTime() / 1000)) throw new AppError("PLAYER_REQUIRED");
   return { playerId: p.id, nickname: p.nickname, avatar: p.avatar, hasPin: p.pinHash !== null };
 }
 
