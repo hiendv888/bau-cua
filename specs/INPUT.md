@@ -12,3 +12,11 @@ Append-only. Mỗi lần chủ dự án đưa yêu cầu qua hội thoại, thê
 
 tiếp tục triển khai repo riêng với web game bầu cua
 docs/Thiết kế game Bầu Cua.pdf
+
+## 2026-12-24 — uỷ quyền tự quyết các điểm chờ duyệt; deploy lên Vercel
+
+> Ngữ cảnh: trả lời 5 điểm cần quyết sau pipeline (A15 luật trả thưởng, A1 nhà cái ảo, push GitHub, hạ tầng,
+> ngoại lệ E1).
+
+1. các phần cần tôi quyết tự suggestion luôn
+2. deploy lên vercel

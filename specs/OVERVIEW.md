@@ -107,7 +107,11 @@ flowchart LR
   13/2023 ngoài việc không thu thêm dữ liệu.
 - Stack theo DOC §7: Next.js + TypeScript + Tailwind, Supabase PostgreSQL + Realtime, Vercel.
 
-## 9. Giả định chờ xác nhận
+## 9. Giả định đã chốt
+
+> **Chốt 2026-12-24** (INPUT 2026-12-24: chủ dự án uỷ quyền tự quyết theo đề xuất): A1–A15 giữ nguyên như
+> bảng dưới. Muốn đổi thì sửa ở đây rồi chạy `/specify --revise`; A2, A10 và số dư khởi tạo đổi được qua env
+> mà không cần sửa code.
 
 | # | Giả định `[ASSUMED]` | Lý do | FR/NFR bị ảnh hưởng |
 |---|---|---|---|

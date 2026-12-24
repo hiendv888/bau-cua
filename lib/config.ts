@@ -30,7 +30,9 @@ const positiveInt = (def: number) =>
     });
 
 const envSchema = z.object({
-  DATABASE_URL: z.string().min(1),
+  // Local/CI đặt DATABASE_URL; Vercel dùng biến do Supabase integration quản lý (tự cập nhật khi rotate).
+  DATABASE_URL: optionalString,
+  POSTGRES_PRISMA_URL: optionalString,
   DATABASE_CA_CERT: optionalString,
   SESSION_SECRET: z.string().min(32),
   SHARED_LOGIN_USERNAME: z.string().trim().min(1),
@@ -74,10 +76,12 @@ export function parseConfig(env: NodeJS.ProcessEnv): AppConfig {
     throw new ConfigError([...new Set(parsed.error.issues.map((i) => String(i.path[0])))]);
   }
   const e = parsed.data;
+  const databaseUrl = e.DATABASE_URL ?? e.POSTGRES_PRISMA_URL;
+  if (!databaseUrl) throw new ConfigError(["DATABASE_URL"]);
   // Anon key nằm trong bundle client: lỡ dán service key/secret key vào đây là lộ quyền ghi DB (review bảo mật #11).
   if (looksLikeSecretKey(env.NEXT_PUBLIC_SUPABASE_ANON_KEY)) throw new ConfigError(["NEXT_PUBLIC_SUPABASE_ANON_KEY"]);
   return {
-    databaseUrl: e.DATABASE_URL,
+    databaseUrl,
     databaseCaCert: e.DATABASE_CA_CERT,
     sessionSecret: e.SESSION_SECRET,
     sharedLogin: { username: e.SHARED_LOGIN_USERNAME, passwordHash: e.SHARED_LOGIN_PASSWORD_HASH },

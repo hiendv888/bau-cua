@@ -2,7 +2,8 @@
 // Migration dùng kết nối trực tiếp (không qua pgBouncer transaction mode).
 import { defineConfig } from "prisma/config";
 
-const migrationUrl = process.env.DIRECT_URL ?? process.env.DATABASE_URL;
+const migrationUrl =
+  process.env.DIRECT_URL ?? process.env.POSTGRES_URL_NON_POOLING ?? process.env.DATABASE_URL ?? process.env.POSTGRES_PRISMA_URL;
 
 export default defineConfig({
   schema: "prisma/schema.prisma",

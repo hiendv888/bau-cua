@@ -1,7 +1,7 @@
 # Bầu Cua Team
 
-> **Trạng thái: spec chốt ở `/specify` 2026-12-24 (chế độ `--autonomous`).** Các điểm tự quyết nằm ở
-> `specs/OVERVIEW.md §9 Giả định chờ xác nhận` — chủ dự án sửa ở đó rồi chạy `/specify --revise`.
+> **Trạng thái: spec chốt 2026-12-24.** Giả định A1–A15 đã chốt (chủ dự án uỷ quyền tự quyết, INPUT
+> 2026-12-24) — ở `specs/OVERVIEW.md §9`; đổi thì sửa ở đó rồi chạy `/specify --revise`.
 
 Web game Bầu Cua Tôm Cá cho team chơi vui, dùng **xu ảo** (không nạp/rút, không quy đổi tiền thật).
 Cả team đăng nhập bằng một tài khoản chung → mỗi người chọn nickname + avatar → host mở xới trong
@@ -123,6 +123,7 @@ không sửa test. Chi tiết bộ công cụ: `.claude/README.md`.
 
 ## Git, CI/CD, deploy
 
-Repo local `~/workspace/bau-cua`, nhánh `main`. Remote GitHub, Vercel project và Supabase project
-**chưa tạo** — chủ dự án quyết định rồi bổ sung vào đây. Khi có: push `main` = deploy production;
-build chạy `prisma migrate deploy`.
+Repo `git@github.com:hiendv888/bau-cua.git`, nhánh `main`. Production: Vercel project `bau-cua` (team
+hiendv888s-projects, function region `sin1`) + Supabase qua Vercel Marketplace (region `ap-southeast-1`),
+env Postgres/Supabase do integration quản lý. Build `vercel-build` = `prisma migrate deploy` + `next build` +
+quét bundle. Push `main` = deploy production (khi Git đã nối) hoặc `vercel deploy --prod`.

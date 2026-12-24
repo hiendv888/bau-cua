@@ -62,4 +62,4 @@ trừ. Bất kỳ hit nào = FAIL.
 
 | # | Rule | Ngoại lệ | Lý do | Người duyệt | Ngày |
 |---|---|---|---|---|---|
-| E1 | R10 | `proxy.ts` đọc `process.env.SESSION_SECRET` trực tiếp | Proxy (Next 16) không import được `lib/config` (server-only + Zod); chỉ dùng để verify chữ ký cookie, không log, không trả ra | **Đề xuất — chờ chủ dự án duyệt** | 2026-12-24 |
+| E1 | R10 | `proxy.ts` đọc `process.env.SESSION_SECRET` trực tiếp | Proxy (Next 16) không import được `lib/config` (server-only + Zod); chỉ dùng để verify chữ ký cookie, không log, không trả ra | Chủ dự án (uỷ quyền tự quyết, INPUT 2026-12-24) | 2026-12-24 |

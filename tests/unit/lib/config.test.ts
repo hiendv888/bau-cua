@@ -25,6 +25,12 @@ describe("config", () => {
       expect((e as Error).message).not.toContain("ngan");
     }
   });
+  it("không có DATABASE_URL thì dùng POSTGRES_PRISMA_URL của Supabase integration", () => {
+    const { DATABASE_URL: _omit, ...rest } = base;
+    void _omit;
+    expect(parseConfig(env({ ...rest, POSTGRES_PRISMA_URL: "postgresql://pooler" })).databaseUrl).toBe("postgresql://pooler");
+    expect(() => parseConfig(env(rest))).toThrow(ConfigError);
+  });
   it("anon key là service_role/secret → từ chối; anon thật → nhận", () => {
     expect(looksLikeSecretKey("sb_secret_abc")).toBe(true);
     expect(looksLikeSecretKey(jwt("service_role"))).toBe(true);
