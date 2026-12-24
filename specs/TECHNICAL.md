@@ -99,7 +99,7 @@ DESIGN §2.
 |---|---|---|
 | local | http://localhost:3000 | Docker Postgres `bau_cua`, realtime tắt (polling) trừ khi đặt env Supabase |
 | test/CI | — | DB `bau_cua_test`, `bau_cua_e2e` |
-| production | chưa có | Vercel + Supabase — chủ dự án tạo/duyệt |
+| production | https://bau-cua-two.vercel.app | Vercel `bau-cua` (sin1) + Supabase `bau-cua-prod` (Free, sin1) qua Marketplace; push `main` = deploy |
 
 ## 6. Biến môi trường
 

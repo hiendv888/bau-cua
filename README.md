@@ -45,5 +45,7 @@ Danh sách đầy đủ: `specs/TECHNICAL.md §Lệnh chuẩn`.
 
 ## Deploy
 
-Vercel + Supabase (chưa tạo). Build: `npm run vercel-build` (= `prisma migrate deploy && next build`). Biến môi
-trường: `specs/TECHNICAL.md §6`.
+Production: **https://bau-cua-two.vercel.app** — Vercel (region `sin1`) + Supabase qua Vercel Marketplace. Push
+`main` là tự deploy. Build: `npm run vercel-build` (= `prisma migrate deploy && next build` + quét bundle). Biến
+môi trường: `specs/TECHNICAL.md §6`. Đổi mật khẩu chung: `npm run hash-password -- '<mật khẩu mới>'` → cập
+nhật `SHARED_LOGIN_PASSWORD_HASH` trên Vercel → redeploy.

@@ -65,4 +65,4 @@ Thứ tự build theo topological của cột `Depends`. Mọi task tạo endpoi
 | T-019 | DONE | E4 | P0 | UI tổng kết (podium, danh hiệu) + lịch sử các ngày | T-013, T-014 | FR-UI-010 |
 | T-020 | DONE | E5 | P0 | Security headers, /api/health, scan-bundle | T-002 | FR-SEC-003, FR-SEC-006, FR-OPS-002 |
 | T-021 | DONE | E5 | P0 | e2e Playwright: luồng chính 2 người, reload, mobile, axe | T-017, T-019 | FR-OPS-001, FR-UI-008 |
-| T-022 | BLOCKED | E5 | P0 | Deploy production: GitHub remote, Supabase, Vercel, env, smoke | T-021 | FR-OPS-003 |
+| T-022 | DONE | E5 | P0 | Deploy production: GitHub remote, Supabase, Vercel, env, smoke | T-021 | FR-OPS-003 |

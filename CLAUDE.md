@@ -126,4 +126,6 @@ không sửa test. Chi tiết bộ công cụ: `.claude/README.md`.
 Repo `git@github.com:hiendv888/bau-cua.git`, nhánh `main`. Production: Vercel project `bau-cua` (team
 hiendv888s-projects, function region `sin1`) + Supabase qua Vercel Marketplace (region `ap-southeast-1`),
 env Postgres/Supabase do integration quản lý. Build `vercel-build` = `prisma migrate deploy` + `next build` +
-quét bundle. Push `main` = deploy production (khi Git đã nối) hoặc `vercel deploy --prod`.
+quét bundle. Push `main` = deploy production. URL: https://bau-cua-two.vercel.app. Mật khẩu chung production
+khác mật khẩu mẫu trong DOC (repo public) — đổi bằng `npm run hash-password` rồi cập nhật env
+`SHARED_LOGIN_PASSWORD_HASH` trên Vercel và redeploy.
